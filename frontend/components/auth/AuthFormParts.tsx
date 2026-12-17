@@ -1,0 +1,187 @@
+"use client";
+
+import Link from "next/link";
+import React, { useState } from "react";
+import { AlertCircle, CheckCircle2, Eye, EyeOff, Loader2, Lock } from "lucide-react";
+
+export function AuthContextBanner({ path }: { path: string }) {
+  return (
+    <div className="mb-5 flex items-center gap-2 rounded-lg border border-[#E6E8F2] bg-[#F3F4FA] px-3.5 py-2 text-[12px] text-slate-600">
+      <Lock className="h-3.5 w-3.5 shrink-0 text-slate-500" />
+      <span>
+        Sign in to continue to{" "}
+        <code className="font-mono text-[11.5px] font-medium text-slate-700">
+          {path}
+        </code>
+        .
+      </span>
+    </div>
+  );
+}
+
+export function AuthSegmentedTabs({
+  tabs,
+}: {
+  tabs: Array<{ label: string; href: string; active: boolean }>;
+}) {
+  return (
+    <nav
+      aria-label="Authentication view switcher"
+      className="mb-6 grid grid-cols-2 rounded-xl bg-[#F1F3F9] p-1"
+    >
+      {tabs.map((tab) => (
+        <Link
+          key={tab.href}
+          href={tab.href}
+          className={`rounded-lg py-2 text-center text-[12.5px] transition-all ${
+            tab.active
+              ? "bg-white font-semibold text-slate-900 shadow-sm"
+              : "font-medium text-slate-500 hover:text-slate-800"
+          }`}
+        >
+          {tab.label}
+        </Link>
+      ))}
+    </nav>
+  );
+}
+
+export function AuthAlert({
+  variant,
+  message,
+  action,
+}: {
+  variant: "error" | "success" | "info";
+  message: string;
+  action?: React.ReactNode;
+}) {
+  const styles =
+    variant === "error"
+      ? "border-red-200 bg-red-50 text-red-700"
+      : variant === "success"
+        ? "border-emerald-200 bg-emerald-50 text-emerald-700"
+        : "border-indigo-200 bg-indigo-50 text-indigo-700";
+
+  return (
+    <div
+      role={variant === "error" ? "alert" : "status"}
+      className={`mb-4 rounded-lg border px-3.5 py-2.5 text-[12.5px] leading-relaxed ${styles}`}
+    >
+      <div className="flex items-start gap-2">
+        {variant === "success" ? (
+          <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0" />
+        ) : (
+          <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" />
+        )}
+        <div className="min-w-0 flex-1">
+          <p>{message}</p>
+          {action ? <div className="mt-2">{action}</div> : null}
+        </div>
+      </div>
+    </div>
+  );
+}
+
+interface AuthInputProps extends React.InputHTMLAttributes<HTMLInputElement> {
+  id: string;
+  label: string;
+  icon: React.ReactNode;
+  error?: string;
+  rightLabel?: React.ReactNode;
+  isPassword?: boolean;
+}
+
+export function AuthInput({
+  id,
+  label,
+  icon,
+  error,
+  rightLabel,
+  isPassword = false,
+  type = "text",
+  ...rest
+}: AuthInputProps) {
+  const [showPassword, setShowPassword] = useState(false);
+  const effectiveType = isPassword ? (showPassword ? "text" : "password") : type;
+
+  return (
+    <div>
+      <div className="mb-1.5 flex items-center justify-between gap-2">
+        <label
+          htmlFor={id}
+          className="block text-[12.5px] font-medium text-slate-700"
+        >
+          {label}
+        </label>
+        {rightLabel}
+      </div>
+
+      <div
+        className={`flex h-10 items-center gap-2.5 rounded-lg border bg-white px-3 transition-all focus-within:ring-2 ${
+          error
+            ? "border-red-400 focus-within:border-red-500 focus-within:ring-red-500/15"
+            : "border-slate-200 focus-within:border-[#4F46E5] focus-within:ring-[#4F46E5]/15"
+        }`}
+      >
+        <span className="shrink-0 text-slate-400">{icon}</span>
+        <input
+          id={id}
+          type={effectiveType}
+          aria-invalid={Boolean(error)}
+          aria-describedby={error ? `${id}-error` : undefined}
+          className="h-full w-full min-w-0 bg-transparent text-[13.5px] text-slate-900 placeholder:text-slate-400 focus:outline-none"
+          {...rest}
+        />
+        {isPassword ? (
+          <button
+            type="button"
+            onClick={() => setShowPassword((prev) => !prev)}
+            aria-label={showPassword ? "Hide password" : "Show password"}
+            className="shrink-0 text-slate-400 hover:text-slate-600 focus:outline-none"
+          >
+            {showPassword ? (
+              <EyeOff className="h-4 w-4" />
+            ) : (
+              <Eye className="h-4 w-4" />
+            )}
+          </button>
+        ) : null}
+      </div>
+
+      {error ? (
+        <p id={`${id}-error`} className="mt-1 text-[11.5px] text-red-600">
+          {error}
+        </p>
+      ) : null}
+    </div>
+  );
+}
+
+export function AuthSubmitButton({
+  loading,
+  loadingText,
+  children,
+  disabled,
+}: {
+  loading: boolean;
+  loadingText: string;
+  children: React.ReactNode;
+  disabled?: boolean;
+}) {
+  return (
+    <button
+      type="submit"
+      disabled={loading || disabled}
+      className="mt-5 flex h-10 w-full items-center justify-center gap-2 rounded-lg bg-[#5246E5] px-4 text-[13.5px] font-semibold text-white shadow-sm transition-colors hover:bg-[#4338CA] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#5246E5] disabled:cursor-not-allowed disabled:opacity-60"
+    >
+      {loading ? (
+        <>
+          <Loader2 className="h-4 w-4 animate-spin" />
+          <span>{loadingText}</span>
+        </>
+      ) : (
+        children
+      )}
+    </button>
+  );
+}

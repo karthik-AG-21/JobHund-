@@ -2,7 +2,7 @@
 
 :root {
   --background: #ffffff;
-  --foreground: #171717;
+  --foreground: #0f172a;
 }
 
 @theme inline {
@@ -12,15 +12,39 @@
   --font-mono: var(--font-geist-mono);
 }
 
-@media (prefers-color-scheme: dark) {
-  :root {
-    --background: #0a0a0a;
-    --foreground: #ededed;
-  }
-}
-
 body {
   background: var(--background);
   color: var(--foreground);
-  font-family: Arial, Helvetica, sans-serif;
+  font-family: var(--font-geist-sans), ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+}
+
+.auth-dark-surface h1,
+.auth-dark-surface h2 {
+  color: #f8fafc;
+}
+
+.auth-dark-surface label {
+  color: #cbd5e1;
+}
+
+.auth-dark-surface input {
+  color: #f8fafc;
+}
+
+.auth-dark-surface input::placeholder {
+  color: #64748b;
+}
+
+.auth-dark-surface nav[aria-label="Authentication view switcher"] {
+  background-color: #1e293b;
+}
+
+.auth-dark-surface nav[aria-label="Authentication view switcher"] a[class*="bg-white"] {
+  background-color: #0f172a;
+  color: #f8fafc;
+}
+
+.auth-dark-surface div[class*="bg-white"] {
+  background-color: #0f172a;
+  border-color: #334155;
 }
