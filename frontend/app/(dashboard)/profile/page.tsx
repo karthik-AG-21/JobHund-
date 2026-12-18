@@ -1,6 +1,7 @@
 import { redirect } from "next/navigation";
 import React, { Suspense } from "react";
 import { Mail, ShieldCheck, UserCheck } from "lucide-react";
+import { NotificationControls } from "@/components/notifications/NotificationControls";
 import { getServerSessionUser } from "@/lib/serverAuth";
 
 async function ProfileDetails() {
@@ -66,6 +67,8 @@ export default function ProfilePage() {
       >
         <ProfileDetails />
       </Suspense>
+
+      <NotificationControls variant="card" />
     </div>
   );
 }

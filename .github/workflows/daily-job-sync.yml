@@ -1,0 +1,25 @@
+name: Daily Job Sync (6:00 AM IST)
+
+on:
+  schedule:
+    # 00:30 UTC == 06:00 AM IST (UTC+05:30)
+    - cron: "30 0 * * *"
+  workflow_dispatch:
+
+jobs:
+  sync-jobs:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Trigger centralized job synchronization
+        env:
+          BACKEND_URL: ${{ secrets.JOBHUND_BACKEND_URL }}
+          CRON_SECRET: ${{ secrets.JOBHUND_CRON_SECRET }}
+        run: |
+          if [ -z "$BACKEND_URL" ] || [ -z "$CRON_SECRET" ]; then
+            echo "JOBHUND_BACKEND_URL and JOBHUND_CRON_SECRET secrets must be configured."
+            exit 1
+          fi
+          curl --fail --silent --show-error --max-time 180 \
+            -X POST "${BACKEND_URL%/}/api/jobs/sync/cron" \
+            -H "x-cron-secret: ${CRON_SECRET}" \
+            -H "Content-Type: application/json"

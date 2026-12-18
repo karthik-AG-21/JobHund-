@@ -25,6 +25,30 @@ const envSchema = z.object({
   SMTP_FROM: z.string().trim().min(1).default("JobHund <no-reply@jobhund.app>"),
   EMAIL_VERIFICATION_TTL_MINUTES: z.coerce.number().int().positive().default(1440),
   PASSWORD_RESET_TTL_MINUTES: z.coerce.number().int().positive().default(30),
+  VAPID_PUBLIC_KEY: z.string().trim().optional().default(""),
+  VAPID_PRIVATE_KEY: z.string().trim().optional().default(""),
+  VAPID_SUBJECT: z.string().trim().min(1).default("mailto:admin@jobhund.app"),
+  ADMIN_EMAILS: z
+    .string()
+    .optional()
+    .default("")
+    .transform((v) =>
+      v
+        .split(",")
+        .map((email) => email.trim().toLowerCase())
+        .filter(Boolean)
+    ),
+  CRON_SECRET: z.string().trim().optional().default(""),
+  ENABLE_IN_PROCESS_CRON: z
+    .string()
+    .optional()
+    .default("false")
+    .transform((v) => v.toLowerCase() === "true"),
+  REMOTIVE_ENABLED: z
+    .string()
+    .optional()
+    .default("true")
+    .transform((v) => v.toLowerCase() === "true"),
 });
 
 const parsed = envSchema.safeParse(process.env);
@@ -36,3 +60,6 @@ if (!parsed.success) {
 
 export const env = parsed.data;
 export const isProduction = env.NODE_ENV === "production";
+export const isWebPushConfigured = Boolean(
+  env.VAPID_PUBLIC_KEY && env.VAPID_PRIVATE_KEY && env.VAPID_SUBJECT
+);

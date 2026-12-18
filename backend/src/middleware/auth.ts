@@ -1,3 +1,4 @@
+import crypto from "node:crypto";
 import type { NextFunction, Request, Response } from "express";
 import { env } from "../config/env.js";
 import { type SafeUser, toSafeUser, User } from "../models/User.js";
@@ -48,4 +49,60 @@ export async function requireAuth(
       })
     );
   }
+}
+
+export function requireAdmin(
+  req: Request,
+  _res: Response,
+  next: NextFunction
+): void {
+  if (!req.user) {
+    return next(
+      new AppError("Authentication required", 401, { code: "UNAUTHORIZED" })
+    );
+  }
+
+  if (req.user.role !== "admin") {
+    return next(
+      new AppError("Administrator privileges required", 403, { code: "FORBIDDEN" })
+    );
+  }
+
+  next();
+}
+
+export function requireCronSecret(
+  req: Request,
+  _res: Response,
+  next: NextFunction
+): void {
+  if (!env.CRON_SECRET) {
+    return next(
+      new AppError("Cron endpoint is not configured", 503, {
+        code: "CRON_NOT_CONFIGURED",
+      })
+    );
+  }
+
+  const headerSecret = req.get("x-cron-secret");
+  const authHeader = req.get("authorization");
+  const bearerSecret = authHeader?.startsWith("Bearer ")
+    ? authHeader.slice(7).trim()
+    : undefined;
+  const provided = headerSecret ?? bearerSecret ?? "";
+
+  const expectedBuf = Buffer.from(env.CRON_SECRET, "utf8");
+  const providedBuf = Buffer.from(provided, "utf8");
+
+  if (
+    expectedBuf.length === 0 ||
+    expectedBuf.length !== providedBuf.length ||
+    !crypto.timingSafeEqual(expectedBuf, providedBuf)
+  ) {
+    return next(
+      new AppError("Invalid cron credentials", 401, { code: "INVALID_CRON_SECRET" })
+    );
+  }
+
+  next();
 }

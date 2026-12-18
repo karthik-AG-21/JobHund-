@@ -55,10 +55,14 @@ export function errorHandler(
     "code" in err &&
     (err as { code?: number }).code === 11000
   ) {
+    const keyPattern = (err as { keyPattern?: Record<string, unknown> }).keyPattern;
+    const isEmailDup = Boolean(keyPattern && "email" in keyPattern);
     res.status(409).json({
       success: false,
-      code: "DUPLICATE_EMAIL",
-      message: "An account with this email already exists",
+      code: isEmailDup ? "DUPLICATE_EMAIL" : "DUPLICATE_RESOURCE",
+      message: isEmailDup
+        ? "An account with this email already exists"
+        : "A duplicate record already exists",
     });
     return;
   }

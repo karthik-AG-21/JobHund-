@@ -7,8 +7,11 @@
     "dev": "tsx watch src/server.ts",
     "build": "tsc",
     "start": "node dist/server.js",
+    "sync:jobs": "tsx src/scripts/syncJobs.ts",
+    "cleanup:dry": "tsx src/scripts/cleanupJobs.ts --dry-run",
+    "cleanup:apply": "tsx src/scripts/cleanupJobs.ts --apply",
     "typecheck": "tsc --noEmit",
-    "test": "echo \"Error: no test specified\" && exit 1"
+    "test": "tsx --test src/scripts/testItFilterAndDedupe.ts"
   },
   "keywords": [],
   "type": "module",
@@ -23,6 +26,7 @@
     "jsonwebtoken": "^9.0.3",
     "mongoose": "^9.13.6",
     "nodemailer": "^10.6.7",
+    "web-push": "^4.0.0",
     "zod": "^4.6.7"
   },
   "devDependencies": {
@@ -32,6 +36,7 @@
     "@types/jsonwebtoken": "^9.0.10",
     "@types/node": "^26.6.12",
     "@types/nodemailer": "^8.0.2",
+    "@types/web-push": "^3.6.4",
     "tsx": "^4.23.16",
     "typescript": "^7.0.2"
   }
