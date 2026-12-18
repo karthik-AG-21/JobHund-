@@ -319,7 +319,7 @@ export async function listJobs(req: Request, res: Response): Promise<void> {
       : Promise.resolve(null),
   ]);
   const matchableProfile = profile as unknown as MatchableProfile | null;
-  const resumeSkills = skillsFoundInText(matchableProfile?.resume ?? "", 60);
+  const resumeSkills = skillsFoundInText(matchableProfile?.resume ?? "", 100);
   const serializedJobs = pageDocs.map((doc) => {
     const matchableJob = doc as unknown as MatchableJob;
     const extraction = getJobSkillExtraction(matchableJob);

@@ -3,9 +3,11 @@ import { env } from "../config/env.js";
 import { Job } from "../models/Job.js";
 import { JobSkillLlmUsage } from "../models/JobSkillLlmUsage.js";
 import { AppError } from "../utils/AppError.js";
+import { safeErrorName } from "../utils/safeErrorName.js";
 import { skillIdentity } from "./skillNormalization.js";
 import { skillsFoundInText } from "./skillsCatalog.js";
 import {
+  classifySkillsRuleBased,
   getJobDescription,
   getJobSkillExtraction,
   getJobSkillInputHash,
@@ -256,8 +258,14 @@ function extractionFromJob(job: ExtractionTarget, inputHash: string) {
     : undefined;
 }
 
+export interface EnsureSkillExtractionOptions {
+  llmClassifier?: typeof classifyWithLlm;
+  openAiEnabled?: boolean;
+}
+
 export async function ensureJobSkillExtraction(
   initialJob: ExtractionTarget,
+  options?: EnsureSkillExtractionOptions,
 ): Promise<JobSkillExtraction> {
   const jobId = initialJob._id.toString();
   const inputHash = getJobSkillInputHash(initialJob);
@@ -265,6 +273,7 @@ export async function ensureJobSkillExtraction(
   if (existing) return existing;
 
   const description = getJobDescription(initialJob);
+  const ruleBased = classifySkillsRuleBased(initialJob.title, description);
   const candidates = candidateSkills(initialJob.title, description);
   const owner = randomUUID();
   let claimed = false;
@@ -303,29 +312,56 @@ export async function ensureJobSkillExtraction(
   }
 
   if (!claimed) {
-    throw new AppError(
-      "Job skill analysis is already running. Retry shortly.",
-      503,
-      { code: "SKILL_EXTRACTION_BUSY" },
+    return makeExtraction(
+      inputHash,
+      ruleBased.required,
+      ruleBased.niceToHave,
+      ruleBased.source,
+      ruleBased.limitedDetails,
     );
   }
 
   try {
-    const classification = !description
-      ? { required: candidates, niceToHave: [] as string[] }
-      : candidates.length === 0
-        ? { required: [], niceToHave: [] as string[] }
-        : await classifyWithLlm(job.title, description, candidates);
+    const refreshedDescription = getJobDescription(job);
+    const refreshedRuleBased = classifySkillsRuleBased(
+      job.title,
+      refreshedDescription,
+    );
+    const refreshedCandidates =
+      job === initialJob
+        ? candidates
+        : candidateSkills(job.title, refreshedDescription);
+
+    let required = refreshedRuleBased.required;
+    let niceToHave = refreshedRuleBased.niceToHave;
+    let source: JobSkillExtraction["source"] = refreshedRuleBased.source;
+
+    const useLlm = options?.openAiEnabled ?? Boolean(env.OPENAI_API_KEY);
+    if (useLlm && refreshedDescription && refreshedCandidates.length > 0) {
+      try {
+        const classifier = options?.llmClassifier ?? classifyWithLlm;
+        const llmResult = await classifier(
+          job.title,
+          refreshedDescription,
+          refreshedCandidates,
+        );
+        required = llmResult.required;
+        niceToHave = llmResult.niceToHave;
+        source = "llm";
+      } catch (err) {
+        console.warn(
+          "[jobSkillExtraction] Falling back to rule-based skill extraction:",
+          safeErrorName(err),
+        );
+      }
+    }
+
     const extraction = makeExtraction(
       inputHash,
-      classification.required,
-      classification.niceToHave,
-      description
-        ? candidates.length
-          ? "llm"
-          : "catalog"
-        : "title",
-      !description,
+      required,
+      niceToHave,
+      source,
+      refreshedRuleBased.limitedDetails,
     );
     const saved = await Job.updateOne(
       { _id: jobId, "skillExtraction.lockedHash": owner },
@@ -352,11 +388,6 @@ export async function ensureJobSkillExtraction(
         ? extractionFromJob(current as unknown as ExtractionTarget, inputHash)
         : undefined;
       if (cached) return cached;
-      throw new AppError(
-        "Job details changed during skill analysis. Retry the request.",
-        409,
-        { code: "JOB_SKILLS_CHANGED" },
-      );
     }
     return extraction;
   } catch (error) {

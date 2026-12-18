@@ -205,12 +205,14 @@ export function suggestSkills(
     .map(({ name }) => name);
 }
 
-export function skillsFoundInText(text: string, limit = 30): string[] {
-  const matches: Array<{
-    start: number;
-    end: number;
-    canonical: string;
-  }> = [];
+export interface SkillTextMatch {
+  start: number;
+  end: number;
+  canonical: string;
+}
+
+export function skillOccurrencesInText(text: string): SkillTextMatch[] {
+  const matches: SkillTextMatch[] = [];
   for (const skill of searchableSkills) {
     for (const variant of [skill.name, ...skill.aliases]) {
       if (variant.length < 2) continue;
@@ -240,11 +242,9 @@ export function skillsFoundInText(text: string, limit = 30): string[] {
       a.canonical.localeCompare(b.canonical),
   );
 
-  const found: string[] = [];
-  const seen = new Set<string>();
+  const resolved: SkillTextMatch[] = [];
   const occupied: Array<{ start: number; end: number }> = [];
   for (const match of matches) {
-    if (seen.has(match.canonical)) continue;
     if (
       occupied.some(
         (span) => match.start < span.end && match.end > span.start,
@@ -252,8 +252,18 @@ export function skillsFoundInText(text: string, limit = 30): string[] {
     ) {
       continue;
     }
-    seen.add(match.canonical);
     occupied.push({ start: match.start, end: match.end });
+    resolved.push(match);
+  }
+  return resolved;
+}
+
+export function skillsFoundInText(text: string, limit = 30): string[] {
+  const found: string[] = [];
+  const seen = new Set<string>();
+  for (const match of skillOccurrencesInText(text)) {
+    if (seen.has(match.canonical)) continue;
+    seen.add(match.canonical);
     found.push(match.canonical);
     if (found.length >= limit) break;
   }
