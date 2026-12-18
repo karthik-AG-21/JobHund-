@@ -16,6 +16,7 @@ try {
   );
   Object.assign(process.env, {
     NODE_ENV: "test",
+    FRONTEND_URL: "http://127.0.0.1:3198",
     DOTENV_CONFIG_PATH: "tests/.disabled-env",
     MONGODB_URI: uri,
     COOKIE_NAME: "jobhund_token",
@@ -71,13 +72,23 @@ try {
       linkStatus: i === 0 ? "broken" : i === 1 ? "expired" : "ok",
     })),
   );
-  await Application.collection.insertMany([
-    { userId: id(101), jobId: id(1), status: "saved" },
-    { userId: id(101), jobId: id(3), status: "applied" },
-    { userId: id(102), jobId: id(2), status: "interview" },
-  ]);
+  await Application.collection.insertMany(
+    [
+      { userId: id(101), jobId: id(1), status: "saved" },
+      {
+        userId: id(101),
+        jobId: id(3),
+        status: "applied",
+        savedAt: date,
+        notes: "private fixture",
+      },
+      { userId: id(102), jobId: id(2), status: "interview" },
+      { userId: id(102), jobId: id(3), status: "viewed" },
+    ].map((record) => ({ ...record, createdAt: date, updatedAt: date })),
+  );
   await SyncLog.collection.insertOne({ status: "success", finishedAt: date });
-  server = createApp().listen(0, "127.0.0.1");
+  const app = createApp();
+  server = app.listen(0, "127.0.0.1");
   await once(server, "listening");
   const url = "http://127.0.0.1:" + server.address().port + "/api/jobs?";
   let active = 0,
@@ -168,13 +179,41 @@ try {
   );
   const other = await get("", 102);
   assert.equal(other.jobs[0].id, String(id(2)));
+  assert.deepEqual(first.jobs[0].application, {
+    status: "saved",
+    savedAt: null,
+  });
+  assert.deepEqual(first.jobs[1].application, {
+    status: "applied",
+    savedAt: date.toISOString(),
+  });
+  assert.deepEqual(other.jobs[0].application, {
+    status: "interview",
+    savedAt: null,
+  });
+  assert.equal(other.jobs[1].id, first.jobs[1].id);
+  assert.deepEqual(other.jobs[1].application, {
+    status: "viewed",
+    savedAt: null,
+  });
+  assert.equal(first.jobs[2].application, null);
+  assert.ok(second.jobs.every((job) => job.application === null));
   const empty = await get("search=absent");
   assert.equal(empty.pagination.total, 0);
+  const responses = [first, second, remote, applied, other, empty];
+  console.log(
+    "Payload excluding listing application field",
+    createHash("sha256")
+      .update(
+        JSON.stringify(responses, (key, value) =>
+          key === "application" ? undefined : value,
+        ),
+      )
+      .digest("hex"),
+  );
   console.log(
     "Payload SHA256",
-    createHash("sha256")
-      .update(JSON.stringify([first, second, remote, applied, other, empty]))
-      .digest("hex"),
+    createHash("sha256").update(JSON.stringify(responses)).digest("hex"),
   );
   for (delay of [0, 40]) {
     const times = [];
@@ -190,6 +229,13 @@ try {
     const error = await get("", 101, 500);
     assert.equal(error.jobs, undefined);
     while (active) await pause(1);
+  }
+  if (process.argv.includes("--browser")) {
+    failure = "";
+    const { checkJobs } = await import("./jobs-browser.mjs");
+    await checkJobs(app, mongoose.connection.getClient(), (user) =>
+      signAuthJwt({ sub: String(id(user)), tokenVersion: 0 }),
+    );
   }
 } finally {
   server?.close();

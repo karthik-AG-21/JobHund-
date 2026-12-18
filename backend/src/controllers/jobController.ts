@@ -148,7 +148,7 @@ export async function listJobs(req: Request, res: Response): Promise<void> {
   // Profile and sync metadata are independent of tracked-job visibility.
   const [userApps, profile, lastSync] = await Promise.all([
     req.user?.id
-      ? Application.find({ userId: req.user.id }).select("jobId status").lean()
+      ? Application.find({ userId: req.user.id }).select("jobId status savedAt").lean()
       : [],
     req.user?.id
       ? User.findById(req.user.id)
@@ -318,6 +318,7 @@ export async function listJobs(req: Request, res: Response): Promise<void> {
   ]);
   const matchableProfile = profile as unknown as MatchableProfile | null;
   const resumeSkills = skillsFoundInText(matchableProfile?.resume ?? "", 100);
+  const applicationsByJob = new Map(userApps.map((app) => [String(app.jobId), app]));
   const serializedJobs = pageDocs.map((doc) => {
     const matchableJob = doc as unknown as MatchableJob;
     const extraction = getJobSkillExtraction(matchableJob);
@@ -329,10 +330,13 @@ export async function listJobs(req: Request, res: Response): Promise<void> {
           resumeSkills,
         )
       : null;
-    return serializeJob(
-      doc as unknown as Record<string, unknown>,
-      matchScore,
-    );
+    const app = applicationsByJob.get(String(doc._id));
+    return {
+      ...serializeJob(doc as unknown as Record<string, unknown>, matchScore),
+      application: app
+        ? { status: app.status, savedAt: app.savedAt?.toISOString() ?? null }
+        : null,
+    };
   });
 
   const facetsDoc = facetAgg[0];

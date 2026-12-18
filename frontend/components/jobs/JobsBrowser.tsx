@@ -43,7 +43,7 @@ import {
   ApiError,
   applicationsApi,
   type ApplicationStatus,
-  type ApplicationStatusSummary,
+  type ListingApplication,
   type AuthUser,
   type JobListing,
   jobsApi,
@@ -149,7 +149,7 @@ function JobsBrowserInner({ user }: { user: AuthUser }) {
 
   const [data, setData] = useState<JobsListResponse | null>(null);
   const [statusMap, setStatusMap] = useState<
-    Record<string, ApplicationStatusSummary>
+    Record<string, ListingApplication>
   >({});
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -279,6 +279,11 @@ function JobsBrowserInner({ user }: { user: AuthUser }) {
         });
         if (cancelled) return;
         setData(response);
+        const statuses: Record<string, ListingApplication> = {};
+        for (const job of response.jobs) {
+          if (job.application) statuses[job.id] = job.application;
+        }
+        setStatusMap(statuses);
         setError(null);
 
         if (!visitedMarkedRef.current) {
@@ -291,16 +296,6 @@ function JobsBrowserInner({ user }: { user: AuthUser }) {
                 : "Last visit could not be saved. Refresh to retry.",
             );
           });
-        }
-
-        const ids = response.jobs.map((j) => j.id);
-        if (ids.length > 0) {
-          const statusRes = await applicationsApi.batchStatuses(ids);
-          if (!cancelled) {
-            setStatusMap(statusRes.statuses);
-          }
-        } else {
-          setStatusMap({});
         }
       } catch (err) {
         if (!cancelled) {
@@ -395,16 +390,8 @@ function JobsBrowserInner({ user }: { user: AuthUser }) {
         delete copy[jobId];
       } else {
         copy[jobId] = {
-          ...(copy[jobId] ?? {
-            notes: "",
-            viewedAt: null,
-            savedAt: null,
-            appliedAt: null,
-            statusHistory: [],
-          }),
           status,
-          ...(savedAt !== undefined ? { savedAt } : {}),
-          updatedAt: new Date().toISOString(),
+          savedAt: savedAt === undefined ? copy[jobId]?.savedAt ?? null : savedAt,
         };
       }
       return copy;

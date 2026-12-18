@@ -80,9 +80,11 @@ export interface ExperienceOptionFacet {
   count: number;
 }
 
+export type ListingApplication = Pick<ApplicationStatusSummary, "status" | "savedAt">;
+
 export interface JobsListResponse {
   success: boolean;
-  jobs: JobListing[];
+  jobs: (JobListing & { application: ListingApplication | null })[];
   pagination: {
     page: number;
     limit: number;
