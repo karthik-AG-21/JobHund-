@@ -73,7 +73,7 @@ export default function NotificationsPage() {
           n.id === id ? { ...n, readAt: res.notification.readAt } : n,
         ),
       );
-      window.dispatchEvent(new Event("jobhund-read"));
+      window.dispatchEvent(new CustomEvent("jobhund-read", { detail: res.unreadCount }));
     }, "Marked as read");
   }
   async function handleMarkAllRead() {
@@ -86,7 +86,7 @@ export default function NotificationsPage() {
           readAt: n.readAt ?? new Date().toISOString(),
         })),
       );
-      window.dispatchEvent(new Event("jobhund-read"));
+      window.dispatchEvent(new CustomEvent("jobhund-read", { detail: res.unreadCount }));
     }, "Marked all as read");
   }
   async function handleOpenNotification(notif: InAppNotification) {

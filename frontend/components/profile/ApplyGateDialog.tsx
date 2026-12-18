@@ -10,6 +10,7 @@ type Props = {
   open: boolean;
   onClose: () => void;
   onContinue: () => Promise<void>;
+  onProfileLoaded?: (profile: Data) => void;
 };
 
 const requiredItems = [
@@ -23,7 +24,7 @@ function profileSkills(profile?: Data): string[] {
   return Array.isArray(skills) ? skills : [];
 }
 
-export function ApplyGateDialog({ open, onClose, onContinue }: Props) {
+export function ApplyGateDialog({ open, onClose, onContinue, onProfileLoaded }: Props) {
   const dialogRef = useRef<HTMLDialogElement>(null);
   const [data, setData] = useState<Data | null>(null);
   const [file, setFile] = useState<File | null>(null);
@@ -40,6 +41,7 @@ export function ApplyGateDialog({ open, onClose, onContinue }: Props) {
     try {
       const next = await loadProfile();
       setData(next);
+      onProfileLoaded?.(next);
       return next;
     } catch (reason) {
       setError(
@@ -49,7 +51,7 @@ export function ApplyGateDialog({ open, onClose, onContinue }: Props) {
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [onProfileLoaded]);
 
   useEffect(() => {
     const dialog = dialogRef.current;

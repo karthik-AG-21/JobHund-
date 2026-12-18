@@ -1,7 +1,6 @@
 import { NextResponse, type NextRequest } from "next/server";
 
-const COOKIE_NAME = "jobhund_token";
-const BACKEND_URL = (process.env.BACKEND_URL || "http://localhost:5000").replace(/\/+$/, "");
+import { checkSession, COOKIE_NAME, unavailableResponse } from "./lib/session";
 
 const PROTECTED_PREFIXES = [
   "/jobs",
@@ -23,25 +22,6 @@ function matchesPrefix(pathname: string, prefixes: string[]): boolean {
   );
 }
 
-async function hasValidSession(request: NextRequest): Promise<boolean> {
-  const token = request.cookies.get(COOKIE_NAME)?.value;
-  if (!token) return false;
-
-  try {
-    const res = await fetch(`${BACKEND_URL}/api/auth/me`, {
-      method: "GET",
-      headers: {
-        cookie: `${COOKIE_NAME}=${token}`,
-      },
-      redirect: "error",
-      cache: "no-store",
-    });
-    return res.ok;
-  } catch {
-    return false;
-  }
-}
-
 export async function proxy(request: NextRequest) {
   const { pathname, search } = request.nextUrl;
   const isProtected = matchesPrefix(pathname, PROTECTED_PREFIXES);
@@ -52,8 +32,13 @@ export async function proxy(request: NextRequest) {
     return NextResponse.next();
   }
 
-  const hasCookie = Boolean(request.cookies.get(COOKIE_NAME)?.value);
-  const isAuthenticated = hasCookie ? await hasValidSession(request) : false;
+  const token = request.cookies.get(COOKIE_NAME)?.value;
+  const session = token ? await checkSession(token) : null;
+  if (session?.state === "unavailable") {
+    if (isAuthPage) return NextResponse.next();
+    return unavailableResponse();
+  }
+  const isAuthenticated = session?.state === "authenticated";
 
   if (isRoot) {
     const target = isAuthenticated ? "/jobs" : "/login";
@@ -64,7 +49,7 @@ export async function proxy(request: NextRequest) {
     const loginUrl = new URL("/login", request.url);
     loginUrl.searchParams.set("next", `${pathname}${search}`);
     const response = NextResponse.redirect(loginUrl);
-    if (hasCookie) {
+    if (session?.state === "invalid") {
       response.cookies.delete(COOKIE_NAME);
     }
     return response;
@@ -74,7 +59,7 @@ export async function proxy(request: NextRequest) {
     return NextResponse.redirect(new URL("/jobs", request.url));
   }
 
-  if (hasCookie && !isAuthenticated) {
+  if (session?.state === "invalid") {
     const response = NextResponse.next();
     response.cookies.delete(COOKIE_NAME);
     return response;

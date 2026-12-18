@@ -1,3 +1,5 @@
+import { fetchWithRetry, requestSignal } from "./reliableFetch";
+
 export type UserRole = "user" | "admin";
 
 export interface AuthUser {
@@ -344,10 +346,24 @@ function parseRetryAfter(value: string | null): number | undefined {
 export const APP_NAME = process.env.NEXT_PUBLIC_APP_NAME || "JobHund";
 
 export async function request<T>(path: string, init?: RequestInit): Promise<T> {
+  const signal = requestSignal(path.split("?")[0], init?.signal);
+  function checkCancellation() {
+    if (!signal.aborted) return;
+    if (init?.signal?.aborted) throw init.signal.reason;
+    const read = (init?.method ?? "GET") === "GET";
+    throw new ApiError(
+      read
+        ? "The server took too long to respond. Please try again."
+        : "The request timed out. Check whether it succeeded before trying again.",
+      0,
+      "REQUEST_TIMEOUT",
+    );
+  }
   let response: Response;
   try {
-    response = await fetch(path, {
+    response = await fetchWithRetry(path, {
       ...init,
+      signal,
       credentials: "include",
       headers: {
         "Content-Type": "application/json",
@@ -355,6 +371,7 @@ export async function request<T>(path: string, init?: RequestInit): Promise<T> {
       },
     });
   } catch {
+    checkCancellation();
     throw new ApiError(
       "Cannot reach the server. Check your connection and retry.",
       0,
@@ -362,14 +379,17 @@ export async function request<T>(path: string, init?: RequestInit): Promise<T> {
     );
   }
 
+  const unavailable = [502, 503, 504].includes(response.status);
+  const temporaryMessage = "The server is temporarily unavailable. Please try again shortly.";
   let data: Record<string, unknown> = {};
   try {
     const parsed:unknown=await response.json()
     if(!parsed||typeof parsed!=="object")throw new Error("Missing response")
     data=parsed as Record<string,unknown>
   } catch {
+    checkCancellation();
     throw new ApiError(
-      "The server returned an unreadable response.",
+      unavailable ? temporaryMessage : "The server returned an unreadable response.",
       response.status,
       undefined,
       undefined,
@@ -380,7 +400,7 @@ export async function request<T>(path: string, init?: RequestInit): Promise<T> {
   if (!response.ok || data.success!==true) {
     throw new ApiError(
       response.status===401&&path!=="/api/auth/login"?"Your session expired. Please sign in again.":(typeof data.message === "string" && data.message) ||
-        "Request failed. Please try again.",
+        (unavailable ? temporaryMessage : "Request failed. Please try again."),
       response.status,
       typeof data.code === "string" ? data.code : undefined,
       typeof data.errors === "object" && data.errors !== null
@@ -654,7 +674,7 @@ export const jobsApi = {
 };
 
 export const notificationsApi = {
-  list(page = 1, limit = 15) {
+  list(page = 1, limit = 15, signal?: AbortSignal) {
     return request<{
       success: boolean;
       notifications: InAppNotification[];
@@ -667,13 +687,13 @@ export const notificationsApi = {
         hasPrev: boolean;
         hasNext: boolean;
       };
-    }>(`/api/notifications?page=${page}&limit=${limit}`, { method: "GET" });
+    }>(`/api/notifications?page=${page}&limit=${limit}`, { method: "GET", signal });
   },
 
-  unreadCount() {
+  unreadCount(signal?: AbortSignal) {
     return request<{ success: boolean; unreadCount: number }>(
       "/api/notifications/unread-count",
-      { method: "GET" }
+      { method: "GET", signal }
     );
   },
 

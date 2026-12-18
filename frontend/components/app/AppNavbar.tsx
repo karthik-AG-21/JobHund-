@@ -88,7 +88,7 @@ export function AppNavbar({ user }: { user: AuthUser }) {
     <header className="sticky top-0 z-30 border-b border-slate-200 bg-white/95 backdrop-blur-sm dark:border-slate-800 dark:bg-slate-900/95">
       <div className="mx-auto flex h-16 max-w-6xl items-center justify-between gap-4 px-4 sm:px-6">
         <div className="flex items-center gap-6">
-          <Link href="/jobs" className="flex items-center gap-2.5">
+          <Link prefetch={false} href="/jobs" className="flex items-center gap-2.5">
             <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-[#5246E5] text-white shadow-sm">
               <JobHundMark className="h-4.5 w-4.5" />
             </div>
@@ -104,6 +104,7 @@ export function AppNavbar({ user }: { user: AuthUser }) {
                 pathname === item.href || pathname.startsWith(`${item.href}/`);
               return (
                 <Link
+                  prefetch={false}
                   key={item.href}
                   href={item.href}
                   className={`flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-[13px] font-medium transition-colors ${

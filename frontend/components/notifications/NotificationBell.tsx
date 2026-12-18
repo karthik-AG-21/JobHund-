@@ -3,7 +3,7 @@ import { useWrite } from "@/components/app/SaveFeedback";
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import React, { useCallback, useEffect, useRef, useState } from "react";
+import React, { useEffect, useEffectEvent, useRef, useState } from "react";
 import { Bell, CheckCheck, Loader2, Settings, Sparkles } from "lucide-react";
 import { ApiError, type InAppNotification, notificationsApi } from "@/lib/api";
 
@@ -19,31 +19,75 @@ export function NotificationBell() {
   const [error, setError] = useState<string | null>(null);
   const containerRef = useRef<HTMLDivElement | null>(null);
 
-  const fetchUnreadCount = useCallback(async () => {
-    try {
-      const res = await notificationsApi.unreadCount();
-      setUnreadCount(res.unreadCount);
-    } catch (err) {
-      setError(
-        err instanceof Error ? err.message : "Cannot refresh unread count.",
-      );
-    }
-  }, []);
-
+  const dropdownOpen = useEffectEvent(() => open);
   useEffect(() => {
-    window.addEventListener("jobhund-read", fetchUnreadCount);
-    const initialTimer = setTimeout(() => {
-      void fetchUnreadCount();
-    }, 0);
-    const interval = setInterval(() => {
-      void fetchUnreadCount();
-    }, POLL_INTERVAL_MS);
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    let active: AbortController | undefined;
+
+    function stop() {
+      clearTimeout(timer);
+      active?.abort();
+      active = undefined;
+    }
+
+    async function poll(resuming = false) {
+      if (document.visibilityState !== "visible" || active) return;
+      const controller = new AbortController();
+      active = controller;
+      try {
+        if (resuming && dropdownOpen()) {
+          const res = await notificationsApi.list(1, 6, controller.signal);
+          if (controller.signal.aborted) return;
+          setItems(res.notifications);
+          setError(null);
+          setUnreadCount(res.unreadCount);
+        } else {
+          const res = await notificationsApi.unreadCount(controller.signal);
+          if (!controller.signal.aborted) setUnreadCount(res.unreadCount);
+        }
+      } catch (err) {
+        if (!controller.signal.aborted) {
+          setError(
+            err instanceof Error ? err.message : "Cannot refresh unread count.",
+          );
+        }
+      } finally {
+        if (active === controller) {
+          active = undefined;
+          timer = setTimeout(poll, POLL_INTERVAL_MS);
+        }
+      }
+    }
+
+    function visibilityChanged() {
+      if (document.visibilityState !== "visible") stop();
+      else if (!active) {
+        clearTimeout(timer);
+        void poll(true);
+      }
+    }
+
+    function onRead(event: Event) {
+      stop();
+      if (event instanceof CustomEvent && typeof event.detail === "number") {
+        setUnreadCount(event.detail);
+        if (document.visibilityState === "visible") {
+          timer = setTimeout(poll, POLL_INTERVAL_MS);
+        }
+      } else {
+        void poll();
+      }
+    }
+
+    window.addEventListener("jobhund-read", onRead);
+    document.addEventListener("visibilitychange", visibilityChanged);
+    timer = setTimeout(poll, 0);
     return () => {
-      window.removeEventListener("jobhund-read", fetchUnreadCount);
-      clearTimeout(initialTimer);
-      clearInterval(interval);
+      window.removeEventListener("jobhund-read", onRead);
+      document.removeEventListener("visibilitychange", visibilityChanged);
+      stop();
     };
-  }, [fetchUnreadCount]);
+  }, []);
 
   useEffect(() => {
     if (!open) return;
@@ -92,7 +136,9 @@ export function NotificationBell() {
           n.id === id ? { ...n, readAt: res.notification.readAt } : n,
         ),
       );
-      window.dispatchEvent(new Event("jobhund-read"));
+      window.dispatchEvent(
+        new CustomEvent("jobhund-read", { detail: res.unreadCount }),
+      );
     }, "Marked as read");
   }
   async function handleMarkAllRead() {
@@ -105,7 +151,9 @@ export function NotificationBell() {
           readAt: n.readAt ?? new Date().toISOString(),
         })),
       );
-      window.dispatchEvent(new Event("jobhund-read"));
+      window.dispatchEvent(
+        new CustomEvent("jobhund-read", { detail: res.unreadCount }),
+      );
     }, "Marked all as read");
   }
   async function handleOpenNotification(notif: InAppNotification) {

@@ -1,6 +1,5 @@
 "use client";
 import { JobCard } from "@/components/jobs/JobCard";
-import { useEffect, useState } from "react";
 import { ApiError, applicationsApi, request } from "@/lib/api";
 export type ProfileRequirement = {
   id: "resume" | "stack" | "skills";
@@ -43,27 +42,16 @@ export function Chip({ children }: { children: React.ReactNode }) {
 }
 export const card =
   "space-y-4 rounded-2xl border border-slate-200 bg-white p-5 text-sm text-slate-800 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-200";
-export function Matches({ data }: { data?: Data }) {
-  const [error, fail] = useState("");
-  const [loaded, set] = useState<Data>();
-  useEffect(() => {
-    if (!data)
-      loadProfile()
-        .then(set)
-        .catch((e) =>
-          fail(e instanceof Error ? e.message : "Could not load your matches."),
-        );
-  }, [data]);
-  const d = data ?? loaded;
-  if (!d)
-    return error ? (
-      <p role="alert">
-        {error} <button onClick={() => window.location.reload()}>Retry</button>
-      </p>
-    ) : null;
+export function Matches({
+  data: d,
+  showCompletion = false,
+}: {
+  data: Data;
+  showCompletion?: boolean;
+}) {
   return (
     <section className={card}>
-      {!data && d.score < 100 && (
+      {showCompletion && d.score < 100 && d.missing.length > 0 && (
         <a
           className="block text-indigo-500"
           href={"/profile#" + d.missing[0].id}

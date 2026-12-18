@@ -1,7 +1,7 @@
 "use client";
 import { JobCard, useJobsScroll } from "./JobCard";
 import { Spinner } from "@/components/app/SaveFeedback";
-import { loadProfile, Matches } from "@/components/profile/Matches";
+import { loadProfile, Matches, type Data as ProfileData } from "@/components/profile/Matches";
 import { ApplyGateDialog } from "@/components/profile/ApplyGateDialog";
 
 import Link from "next/link";
@@ -159,10 +159,7 @@ function JobsBrowserInner({ user }: { user: AuthUser }) {
   const [pendingConfirm, setPendingConfirm] =
     useState<PendingApplyConfirmation | null>(null);
   const [applyGateJob, setApplyGateJob] = useState<JobListing | null>(null);
-  const [profileReadiness, setProfileReadiness] = useState<{
-    canApply: boolean;
-    required: Array<{ id: string; label: string; complete: boolean }>;
-  } | null>(null);
+  const [profileReadiness, setProfileReadiness] = useState<ProfileData | null>(null);
   const [profileReadinessError, setProfileReadinessError] = useState("");
   const [confirmSubmitting, setConfirmSubmitting] = useState(false);
   const [undoToast, setUndoToast] = useState<UndoToastState | null>(null);
@@ -706,8 +703,10 @@ function JobsBrowserInner({ user }: { user: AuthUser }) {
 
   return (
     <div className="space-y-6">
-      <Matches />
-      {profileReadinessError ? (
+      {profileReadiness && (
+        <Matches data={profileReadiness} showCompletion />
+      )}
+      {!profileReadiness && profileReadinessError ? (
         <div
           role="alert"
           className="rounded-xl border border-rose-200 bg-rose-50 p-4 text-sm text-rose-800 dark:border-rose-900 dark:bg-rose-950/40 dark:text-rose-200"
@@ -744,7 +743,7 @@ function JobsBrowserInner({ user }: { user: AuthUser }) {
               .filter((item) => !item.complete)
               .map((item) => (
                 <li key={item.id}>
-                  <Link className="underline" href={`/profile#${item.id}`}>
+                  <Link prefetch={false} className="underline" href={`/profile#${item.id}`}>
                     {item.label}
                   </Link>
                 </li>
@@ -792,6 +791,7 @@ function JobsBrowserInner({ user }: { user: AuthUser }) {
           Applying opens the original company posting in a new tab. When you
           return to JobHund, confirm whether you applied so your{" "}
           <Link
+            prefetch={false}
             href="/tracker"
             className="font-semibold text-[#4F46E5] underline underline-offset-2 dark:text-indigo-300"
           >
@@ -1339,6 +1339,7 @@ function JobsBrowserInner({ user }: { user: AuthUser }) {
 
       <ApplyGateDialog
         open={!!applyGateJob}
+        onProfileLoaded={setProfileReadiness}
         onClose={() => setApplyGateJob(null)}
         onContinue={continueApply}
       />

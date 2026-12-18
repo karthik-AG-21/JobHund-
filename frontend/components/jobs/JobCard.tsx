@@ -40,6 +40,7 @@ export function BackToJobs({
   const router = useRouter();
   return (
     <Link
+      prefetch={false}
       href="/jobs"
       className={className}
       onNavigate={(event) => {
@@ -108,6 +109,7 @@ export function JobCard({
   // remains selectable. Actions and tags are siblings, never nested links.
   const primary = (
     <Link
+      prefetch={false}
       href={href}
       aria-label={label}
       draggable={false}
@@ -135,6 +137,7 @@ export function JobCard({
         >
           {actions}
           <Link
+            prefetch={false}
             href={href}
             onNavigate={remember}
             className="inline-flex h-9 items-center rounded-xl bg-[#5246E5] px-4 text-xs font-semibold text-white shadow-xs transition-colors hover:bg-[#4338CA]"

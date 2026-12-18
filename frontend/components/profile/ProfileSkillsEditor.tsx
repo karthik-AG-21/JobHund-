@@ -233,15 +233,16 @@ const list = (v: string) =>
     .map((s) => s.trim())
     .filter(Boolean);
 async function read() {
-  const d = await loadProfile();
-  try {
-    d.profile.frequency = (
-      await notificationsApi.getPreferences()
-    ).preferences.frequency;
-  } catch (error) {
-    d.alertError =
-      error instanceof Error ? error.message : "Cannot load alert settings.";
-  }
+  const [d, alerts] = await Promise.all([
+    loadProfile(),
+    notificationsApi.getPreferences()
+      .then(({ preferences }) => ({ frequency: preferences.frequency }))
+      .catch((error: unknown) => ({
+        error: error instanceof Error ? error.message : "Cannot load alert settings.",
+      })),
+  ]);
+  if ("error" in alerts) d.alertError = alerts.error;
+  else d.profile.frequency = alerts.frequency;
   return d;
 }
 export default function Profile({ user }: { user: AuthUser }) {

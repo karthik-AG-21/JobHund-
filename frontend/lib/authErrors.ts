@@ -112,6 +112,15 @@ export function mapAuthError(
     };
   }
 
+  if (code === "REQUEST_TIMEOUT" || [502, 503, 504].includes(status)) {
+    return {
+      message: code === "REQUEST_TIMEOUT"
+        ? "The server took too long to respond. Check your account or inbox before retrying."
+        : "The server is temporarily unavailable. Please try again shortly.",
+      fieldErrors: {},
+    };
+  }
+
   if (status === 429 || code === "RATE_LIMIT_EXCEEDED") {
     return {
       message: "Too many attempts. Please wait a few minutes and try again.",

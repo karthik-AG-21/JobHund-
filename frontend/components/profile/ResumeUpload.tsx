@@ -57,7 +57,7 @@ export function uploadResume(
     const xhr = new XMLHttpRequest();
     xhr.open("POST", resumeUrl);
     xhr.withCredentials = true;
-    xhr.timeout = 60000;
+    xhr.timeout = 90_000;
     xhr.responseType = "json";
     xhr.upload.onprogress = (e) => {
       if (e.lengthComputable)
