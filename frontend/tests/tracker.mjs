@@ -87,7 +87,6 @@ const dev = spawn(
       ...process.env,
       TRACKER_BROWSER_TEST: "1",
       BACKEND_URL: backend,
-      NEXT_PUBLIC_API_URL: backend,
     },
     stdio: "inherit",
   },

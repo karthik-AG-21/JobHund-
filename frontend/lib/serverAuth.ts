@@ -2,10 +2,7 @@ import { cookies } from "next/headers";
 import type { AuthUser } from "./api";
 
 const COOKIE_NAME = "jobhund_token";
-const BACKEND_URL =
-  process.env.BACKEND_URL ||
-  process.env.NEXT_PUBLIC_API_URL ||
-  "http://localhost:5000";
+const BACKEND_URL = (process.env.BACKEND_URL || "http://localhost:5000").replace(/\/+$/, "");
 
 export async function getServerSessionUser(): Promise<AuthUser | null> {
   const cookieStore = await cookies();
@@ -21,6 +18,7 @@ export async function getServerSessionUser(): Promise<AuthUser | null> {
       headers: {
         cookie: `${COOKIE_NAME}=${token}`,
       },
+      redirect: "error",
       cache: "no-store",
     });
 

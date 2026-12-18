@@ -341,15 +341,12 @@ function parseRetryAfter(value: string | null): number | undefined {
   return Math.max(0, Math.ceil((timestamp - Date.now()) / 1000));
 }
 
-export const API_BASE_URL =
-  process.env.NEXT_PUBLIC_API_URL || "http://localhost:5000";
-
 export const APP_NAME = process.env.NEXT_PUBLIC_APP_NAME || "JobHund";
 
 export async function request<T>(path: string, init?: RequestInit): Promise<T> {
   let response: Response;
   try {
-    response = await fetch(`${API_BASE_URL}${path}`, {
+    response = await fetch(path, {
       ...init,
       credentials: "include",
       headers: {

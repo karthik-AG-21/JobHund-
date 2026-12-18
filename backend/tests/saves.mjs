@@ -363,7 +363,8 @@ try {
     for (let attempt = 0; attempt < 110 && !loginBlocked; attempt++) {
       const response = await fetch(backend + "/api/auth/login", {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        // Isolate the deliberate lockout from subsequent browser login checks.
+        headers: { "Content-Type": "application/json", "X-Forwarded-For": "192.0.2.42" },
         body: JSON.stringify({
           email: "missing@example.com",
           password: "incorrect",
@@ -779,7 +780,6 @@ try {
       ...process.env,
       NODE_ENV: "development",
       TRACKER_BROWSER_TEST: "1",
-      NEXT_PUBLIC_API_URL: backend,
       BACKEND_URL: backend,
     };
     dev = spawn(
@@ -820,11 +820,26 @@ try {
       if (r.status() >= 400)
         console.log("Response", r.status(), new URL(r.url()).pathname);
     });
-    await page
-      .context()
-      .addCookies([
-        { url: origin, name: "jobhund_token", value: B.split("=")[1] },
-      ]);
+    const { default: bcrypt } = await import("bcryptjs");
+    await User.updateOne({ _id: b.id }, { passwordHash: await bcrypt.hash(password, 4) });
+    await page.goto(origin + "/jobs");
+    await page.waitForURL(origin + "/login?next=**");
+    await page.locator("#login-email").fill(b.email);
+    await page.locator("#login-password").fill(password);
+    const loginResponse = page.waitForResponse(origin + "/api/auth/login");
+    await page.locator('form button[type="submit"]').click();
+    assert.equal((await loginResponse).status(), 200);
+    await page.waitForURL(origin + "/jobs");
+    const session = (await context.cookies(origin)).find(c => c.name === "jobhund_token");
+    assert.ok(session?.httpOnly);
+    assert.equal(session.path, "/");
+    assert.equal((await page.reload()).status(), 200);
+    assert.equal(page.url(), origin + "/jobs");
+    const blocked = await context.request.post(origin + "/api/auth/logout", {
+      headers: { Origin: "https://untrusted.invalid" },
+    });
+    assert.equal(blocked.status(), 403);
+    assert.equal((await context.request.get(origin + "/api/auth/me")).status(), 200);
     const go = (path) => page.goto(origin + path);
     const click = (area, name) =>
       area.getByRole("button", { name, exact: true }).click();
@@ -990,6 +1005,13 @@ try {
     await page.reload();
     await page.locator("select").first().waitFor();
     assert.equal(await page.locator("select").first().inputValue(), "weekly");
+    const logout = await context.request.post(origin + "/api/auth/logout", {
+      headers: { Origin: origin },
+    });
+    assert.equal(logout.status(), 200);
+    assert.ok(!(await context.cookies(origin)).some(c => c.name === "jobhund_token"));
+    await page.goto(origin + "/jobs");
+    await page.waitForURL(origin + "/login?next=**");
     assert.deepEqual(errors, []);
   });
 } finally {

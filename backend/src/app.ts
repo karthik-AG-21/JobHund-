@@ -16,9 +16,22 @@ export function createApp() {
   app.set("trust proxy", 1);
 
   app.use(helmet());
+  // CORS alone does not prevent cross-origin form submissions, including uploads.
+  const frontendOrigin = new URL(env.FRONTEND_URL).origin;
+  app.use("/api", (req, res, next) => {
+    if (["GET", "HEAD", "OPTIONS"].includes(req.method)) return next();
+    const origin = req.get("Origin");
+    const site = req.get("Sec-Fetch-Site");
+    // Non-browser clients (including scheduled jobs) may omit both headers.
+    if (origin !== undefined ? origin !== frontendOrigin : site && site !== "same-origin") {
+      res.status(403).json({ success: false, code: "INVALID_ORIGIN", message: "Request origin is not allowed." });
+      return;
+    }
+    next();
+  });
   app.use(
     cors({
-      origin: env.FRONTEND_URL,
+      origin: frontendOrigin,
       credentials: true,
       methods: ["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
       allowedHeaders: ["Content-Type", "Authorization"],

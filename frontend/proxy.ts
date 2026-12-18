@@ -1,10 +1,7 @@
 import { NextResponse, type NextRequest } from "next/server";
 
 const COOKIE_NAME = "jobhund_token";
-const BACKEND_URL =
-  process.env.BACKEND_URL ||
-  process.env.NEXT_PUBLIC_API_URL ||
-  "http://localhost:5000";
+const BACKEND_URL = (process.env.BACKEND_URL || "http://localhost:5000").replace(/\/+$/, "");
 
 const PROTECTED_PREFIXES = [
   "/jobs",
@@ -34,8 +31,9 @@ async function hasValidSession(request: NextRequest): Promise<boolean> {
     const res = await fetch(`${BACKEND_URL}/api/auth/me`, {
       method: "GET",
       headers: {
-        cookie: request.headers.get("cookie") ?? `${COOKIE_NAME}=${token}`,
+        cookie: `${COOKIE_NAME}=${token}`,
       },
+      redirect: "error",
       cache: "no-store",
     });
     return res.ok;

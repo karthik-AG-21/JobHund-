@@ -1,8 +1,7 @@
 "use client";
 import { useState } from "react";
 import { UploadCloud } from "lucide-react";
-import { API_BASE_URL } from "@/lib/api";
-export const resumeUrl = API_BASE_URL + "/api/auth/profile/resume";
+export const resumeUrl = "/api/auth/profile/resume";
 const invalid = "Only PDF, DOC and DOCX files are allowed";
 const damaged = "This file looks empty or damaged";
 export function sizeLabel(bytes: number) {
