@@ -3,6 +3,7 @@ import type { Types } from "mongoose";
 import type WebPushType from "web-push";
 import { env, isWebPushConfigured } from "../config/env.js";
 import { PushSubscription } from "../models/PushSubscription.js";
+import { safeErrorName } from "../utils/safeErrorName.js";
 
 const require = createRequire(import.meta.url);
 const webpush = require("web-push") as typeof WebPushType;
@@ -104,8 +105,8 @@ export async function sendNewJobsPushNotification(
           } else {
             failed += 1;
             console.error(
-              `[push] Delivery failed for subscription ${String(sub._id)} (status=${statusCode ?? "unknown"}):`,
-              err instanceof Error ? err.message : err
+              `[push] Delivery failed (status=${statusCode ?? "unknown"}):`,
+              safeErrorName(err),
             );
           }
         }

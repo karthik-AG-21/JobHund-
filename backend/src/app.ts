@@ -4,9 +4,11 @@ import express from "express";
 import helmet from "helmet";
 import { env } from "./config/env.js";
 import { errorHandler, notFoundHandler } from "./middleware/errorHandler.js";
+import { applicationRouter } from "./routes/applicationRoutes.js";
 import { authRouter } from "./routes/authRoutes.js";
 import { jobRouter } from "./routes/jobRoutes.js";
 import { notificationRouter } from "./routes/notificationRoutes.js";
+import { skillsRouter } from "./routes/skillsRoutes.js";
 
 export function createApp() {
   const app = express();
@@ -22,6 +24,7 @@ export function createApp() {
       allowedHeaders: ["Content-Type", "Authorization"],
     })
   );
+  app.use(["/api/auth/profile","/api/applications"],express.json({limit:"200kb"}));
   app.use(express.json({ limit: "16kb" }));
   app.use(cookieParser());
 
@@ -31,7 +34,9 @@ export function createApp() {
 
   app.use("/api/auth", authRouter);
   app.use("/api/jobs", jobRouter);
+  app.use("/api/applications", applicationRouter);
   app.use("/api/notifications", notificationRouter);
+  app.use("/api/skills", skillsRouter);
 
   app.use(notFoundHandler);
   app.use(errorHandler);

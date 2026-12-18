@@ -72,19 +72,29 @@ export const greenhouseProvider: JobProvider = {
             .filter(Boolean)
         : [];
 
+      const workMode = inferWorkMode([location, title]);
+
       jobs.push({
         title,
         company: truncateString(raw.company_name, 200) ?? "Stripe",
-        description: cleanJobText(raw.content),
-        location,
-        workMode: inferWorkMode([location, title]),
-        experienceLevel: inferExperienceLevel([title]),
-        category: truncateString(departments[0], 160),
+        description: cleanJobText(raw.content) ?? null,
+        location: location ?? null,
+        workMode,
+        employmentType: null,
+        experienceLevel: inferExperienceLevel([title]) ?? null,
+        category: truncateString(departments[0], 160) ?? null,
         tags: departments,
+        salary: null,
         skills: normalizeSkills(departments),
+        fieldProvenance: {
+          workMode: workMode !== "unknown" ? "estimated" : undefined,
+          experience: "estimated",
+          category: "estimated",
+        },
         source: "greenhouse",
         externalId,
         applyUrl: raw.absolute_url.trim(),
+        originalUrl: raw.absolute_url.trim(),
         publishedAt: parseSafeDate(raw.first_published ?? raw.updated_at),
         isActive: true,
       });

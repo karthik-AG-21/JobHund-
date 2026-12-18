@@ -82,9 +82,7 @@ export async function unsubscribeFromPush(): Promise<void> {
   const existing = await getExistingPushSubscription();
   const endpoint = existing?.endpoint;
 
-  if (existing) {
-    await existing.unsubscribe().catch(() => {});
-  }
-
+  if(!existing||!endpoint)throw new Error("No subscription found on this device. Refresh to check browser permissions.")
   await notificationsApi.unsubscribe(endpoint);
+  if(!await existing.unsubscribe())throw new Error("Server notifications stopped. Check your browser notification permission.")
 }

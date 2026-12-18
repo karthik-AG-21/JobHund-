@@ -71,20 +71,31 @@ export const arbeitnowProvider: JobProvider = {
         const location = truncateString(raw.location, 240);
         const isRemote = typeof raw.remote === "boolean" ? raw.remote : undefined;
 
+        const empType = truncateString(jobTypes.join(", "), 120);
+        const workMode = inferWorkMode([location, ...tags], isRemote);
+
         jobs.push({
           title,
-          company: truncateString(raw.company_name, 200),
-          description: cleanJobText(raw.description),
-          location,
-          workMode: inferWorkMode([location, ...tags], isRemote),
-          employmentType: truncateString(jobTypes.join(", "), 120),
-          experienceLevel: inferExperienceLevel([title, ...jobTypes]),
-          category: truncateString(tags[0], 160),
+          company: truncateString(raw.company_name, 200) ?? null,
+          description: cleanJobText(raw.description) ?? null,
+          location: location ?? null,
+          workMode,
+          employmentType: empType ?? null,
+          experienceLevel: inferExperienceLevel([title, ...jobTypes]) ?? null,
+          category: truncateString(tags[0], 160) ?? null,
           tags,
+          salary: null,
           skills: normalizeSkills(tags),
+          fieldProvenance: {
+            workMode: typeof isRemote === "boolean" ? "source" : workMode !== "unknown" ? "estimated" : undefined,
+            employmentType: empType ? "source" : undefined,
+            experience: "estimated",
+            category: "estimated",
+          },
           source: "arbeitnow",
           externalId,
           applyUrl: raw.url.trim(),
+          originalUrl: raw.url.trim(),
           publishedAt: parseSafeDate(raw.created_at),
           isActive: true,
         });

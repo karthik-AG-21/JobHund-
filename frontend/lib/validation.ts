@@ -32,8 +32,22 @@ export function validateConfirmPassword(
 }
 
 export function getSafeNextPath(rawNext: string | null): string {
-  if (!rawNext) return "/jobs";
-  if (!rawNext.startsWith("/") || rawNext.startsWith("//")) return "/jobs";
+  if (
+    !rawNext ||
+    !rawNext.startsWith("/") ||
+    rawNext.startsWith("//") ||
+    rawNext.includes("\\") ||
+    /[\u0000-\u001f\u007f]/.test(rawNext)
+  ) {
+    return "/jobs";
+  }
+  try {
+    if (new URL(rawNext, "https://jobhund.invalid").origin !== "https://jobhund.invalid") {
+      return "/jobs";
+    }
+  } catch {
+    return "/jobs";
+  }
   if (
     rawNext === "/login" ||
     rawNext === "/signup" ||
@@ -43,4 +57,52 @@ export function getSafeNextPath(rawNext: string | null): string {
     return "/jobs";
   }
   return rawNext;
+}
+
+export type AuthContextPurpose = "login" | "signup" | "recovery";
+
+export function getAuthContextMessage(
+  rawNext: string | null,
+  purpose: AuthContextPurpose = "login",
+): string | null {
+  if (!rawNext) return null;
+  const safePath = getSafeNextPath(rawNext);
+  const pathname = new URL(safePath, "https://jobhund.invalid").pathname;
+  const destination =
+    pathname.startsWith("/jobs/") && pathname.split("/").filter(Boolean).length > 1
+      ? "job"
+      : pathname === "/jobs" || pathname === "/jobs/"
+        ? "jobs"
+        : pathname === "/tracker" || pathname.startsWith("/tracker/")
+          ? "tracker"
+          : pathname === "/profile" || pathname.startsWith("/profile/")
+            ? "profile"
+            : pathname === "/notifications" ||
+                pathname.startsWith("/notifications/")
+              ? "notifications"
+              : "other";
+
+  if (purpose === "recovery") {
+    const messages = {
+      job: "After resetting your password, you can view this job.",
+      jobs: "After resetting your password, you can browse jobs.",
+      tracker: "After resetting your password, you can open your tracker.",
+      profile: "After resetting your password, you can open your profile.",
+      notifications:
+        "After resetting your password, you can see your notifications.",
+      other: "After resetting your password, you can continue.",
+    };
+    return messages[destination];
+  }
+
+  const action = purpose === "signup" ? "Sign up" : "Log in";
+  const messages = {
+    job: `${action} to view this job`,
+    jobs: `${action} to browse jobs`,
+    tracker: `${action} to open your tracker`,
+    profile: `${action} to open your profile`,
+    notifications: `${action} to see your notifications`,
+    other: `${action} to continue`,
+  };
+  return messages[destination];
 }

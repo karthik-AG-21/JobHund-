@@ -1,0 +1,7 @@
+{
+  "name": "jobhund-quality-check",
+  "private": true,
+  "scripts": {
+    "check": "node scripts/check.mjs"
+  }
+}

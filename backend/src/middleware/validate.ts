@@ -20,11 +20,28 @@ export function validateBody<T>(schema: ZodType<T>) {
         new AppError(firstMessage, 400, {
           code: "VALIDATION_ERROR",
           details,
-        })
+        }),
       );
     }
 
     req.body = result.data;
     next();
   };
+}
+
+export function noPayload(req: Request, _res: Response, next: NextFunction) {
+  if (
+    req.body !== undefined &&
+    (!req.body ||
+      typeof req.body !== "object" ||
+      Array.isArray(req.body) ||
+      Object.keys(req.body).length)
+  ) {
+    return next(
+      new AppError("This action accepts no request fields.", 400, {
+        code: "VALIDATION_ERROR",
+      }),
+    );
+  }
+  next();
 }

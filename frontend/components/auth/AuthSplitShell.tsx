@@ -3,7 +3,7 @@
 import React, { useState } from "react";
 import {
   Briefcase,
-  MessageSquareText,
+  ListChecks,
   Moon,
   Sun,
   TrendingUp,
@@ -54,7 +54,7 @@ export function AuthSplitShell({ children }: { children: React.ReactNode }) {
           </h1>
           <p className="mt-3 text-[13.5px] sm:text-[14px] leading-relaxed text-white/85">
             Turn every job description into a clear action plan with skill
-            matching, resume guidance, and realistic practice.
+            matching, resume guidance, and application tracking.
           </p>
 
           <ul className="mt-7 space-y-4">
@@ -67,7 +67,7 @@ export function AuthSplitShell({ children }: { children: React.ReactNode }) {
                   Skill match
                 </p>
                 <p className="mt-0.5 text-[12px] text-white/75 leading-relaxed">
-                  See your match percentage and missing skills at a glance.
+                  See how your skills line up with each role&apos;s requirements.
                 </p>
               </div>
             </li>
@@ -88,20 +88,20 @@ export function AuthSplitShell({ children }: { children: React.ReactNode }) {
 
             <li className="flex items-start gap-3.5">
               <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-white/10 bg-white/15 text-white">
-                <MessageSquareText className="h-4 w-4" />
+                <ListChecks className="h-4 w-4" />
               </span>
               <div>
                 <p className="text-[13.5px] font-semibold text-white leading-snug">
-                  Mock Interviews
+                  Application Tracker
                 </p>
                 <p className="mt-0.5 text-[12px] text-white/75 leading-relaxed">
-                  Practice 5 role-specific questions with an AI scorecard.
+                  Track saved jobs, application stages, and notes.
                 </p>
               </div>
             </li>
           </ul>
 
-          {/* Role match preview illustration card */}
+          {/* Sample job preview card */}
           <div className="mt-7 hidden sm:block rounded-2xl border border-white/15 bg-[#24155A]/60 p-4 shadow-xl backdrop-blur-md">
             <div className="flex items-center justify-between gap-3">
               <div className="flex items-center gap-3 min-w-0">
@@ -109,22 +109,25 @@ export function AuthSplitShell({ children }: { children: React.ReactNode }) {
                   <Briefcase className="h-4 w-4" />
                 </div>
                 <div className="min-w-0">
+                  <p className="mb-1 text-[9px] font-bold uppercase tracking-[0.12em] text-white/65">
+                    Sample
+                  </p>
                   <p className="truncate text-[13.5px] font-semibold text-white leading-tight">
-                    Senior Frontend Engineer
+                    Junior Developer
                   </p>
                   <p className="mt-0.5 truncate text-[11.5px] text-white/70">
-                    LinearFlow · Remote
+                    TechNova · Bengaluru · Hybrid
                   </p>
                 </div>
               </div>
 
-              <span className="shrink-0 rounded-full bg-white px-2.5 py-1 text-[11px] font-bold text-[#4F46E5]">
-                85% match
+              <span className="shrink-0 rounded-full bg-emerald-100 px-2.5 py-1 text-[10px] font-bold text-emerald-900">
+                Fresher friendly
               </span>
             </div>
 
-            <div className="mt-3.5 h-1.5 w-full overflow-hidden rounded-full bg-white/20">
-              <div className="h-full w-[85%] rounded-full bg-white" />
+            <div className="mt-3.5 text-[10.5px] font-medium text-white/75">
+              New <span className="px-1">·</span> Posted today
             </div>
 
             <div className="mt-3 flex flex-wrap gap-1.5">
@@ -132,10 +135,10 @@ export function AuthSplitShell({ children }: { children: React.ReactNode }) {
                 React
               </span>
               <span className="rounded-full bg-white/15 px-2.5 py-0.5 text-[10.5px] font-medium text-white/95">
-                TypeScript
+                JavaScript
               </span>
               <span className="rounded-full bg-white/15 px-2.5 py-0.5 text-[10.5px] font-medium text-white/95">
-                MongoDB
+                Node.js
               </span>
             </div>
           </div>

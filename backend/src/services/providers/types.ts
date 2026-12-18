@@ -1,20 +1,26 @@
-import type { JobSource, WorkMode } from "../../models/Job.js";
+import type { IFieldProvenance, JobSource, WorkMode } from "../../models/Job.js";
 
 export interface NormalizedJob {
   title: string;
-  company?: string;
-  description?: string;
-  location?: string;
+  company?: string | null;
+  description?: string | null;
+  location?: string | null;
   workMode: WorkMode;
-  employmentType?: string;
-  experienceLevel?: string;
-  category?: string;
+  employmentType?: string | null;
+  experienceLevel?: string | null;
+  experienceText?: string | null;
+  minExperience?: number | null;
+  maxExperience?: number | null;
+  category?: string | null;
   tags?: string[];
-  salary?: string;
+  salary?: string | null;
+  benefits?: string | null;
   skills: string[];
+  fieldProvenance?: IFieldProvenance;
   source: JobSource;
   externalId: string;
   applyUrl: string;
+  originalUrl?: string;
   publishedAt?: Date | null;
   isActive: boolean;
 }

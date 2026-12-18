@@ -37,28 +37,70 @@ export function buildJobDedupeKey(input: {
   return `${rawKey.slice(0, 400)}#${digest}`;
 }
 
-const TRACKING_QUERY_PARAMS = new Set([
-  "utm_source",
-  "utm_medium",
-  "utm_campaign",
-  "utm_term",
-  "utm_content",
+const EXACT_TRACKING_QUERY_PARAMS = new Set([
   "gh_src",
   "ref",
   "referrer",
+  "ref_src",
   "fbclid",
   "gclid",
+  "yclid",
+  "mc_cid",
+  "mc_eid",
+  "_hsenc",
+  "_hsmi",
+  "trk",
+  "source",
+  "src",
+  "ai_ref",
+  "ai_source",
+  "ai_campaign",
+  "chatgpt",
+  "perplexity",
 ]);
 
+function isTrackingParam(key: string): boolean {
+  const lower = key.toLowerCase();
+  return (
+    lower.startsWith("utm_") ||
+    lower.startsWith("ai_") ||
+    EXACT_TRACKING_QUERY_PARAMS.has(lower)
+  );
+}
+
 /**
- * Canonicalizes an apply URL for duplicate detection across fetches and providers.
+ * Strips utm_* and AI-related/referral tracking parameters while preserving functional job IDs.
  */
-export function normalizeApplyUrl(rawUrl: string): string {
+export function cleanTrackingUrl(rawUrl: string): string {
   const trimmed = (rawUrl ?? "").trim();
   if (!trimmed) return "";
 
   try {
     const parsed = new URL(trimmed);
+    const toDelete: string[] = [];
+    for (const key of parsed.searchParams.keys()) {
+      if (isTrackingParam(key)) {
+        toDelete.push(key);
+      }
+    }
+    for (const key of toDelete) {
+      parsed.searchParams.delete(key);
+    }
+    return parsed.toString();
+  } catch {
+    return trimmed;
+  }
+}
+
+/**
+ * Canonicalizes an apply URL for duplicate detection across fetches and providers.
+ */
+export function normalizeApplyUrl(rawUrl: string): string {
+  const cleaned = cleanTrackingUrl(rawUrl);
+  if (!cleaned) return "";
+
+  try {
+    const parsed = new URL(cleaned);
     const protocol = parsed.protocol.toLowerCase();
     const host = parsed.hostname.toLowerCase().replace(/^www\./, "");
     const port =
@@ -73,8 +115,7 @@ export function normalizeApplyUrl(rawUrl: string): string {
 
     const keptParams: Array<[string, string]> = [];
     for (const [k, v] of parsed.searchParams.entries()) {
-      const lowerKey = k.toLowerCase();
-      if (!TRACKING_QUERY_PARAMS.has(lowerKey)) {
+      if (!isTrackingParam(k)) {
         keptParams.push([k, v]);
       }
     }
@@ -86,7 +127,39 @@ export function normalizeApplyUrl(rawUrl: string): string {
 
     return `${protocol}//${host}${port}${pathname}${search}`;
   } catch {
-    return trimmed.toLowerCase().replace(/\/+$/, "");
+    return cleaned.toLowerCase().replace(/\/+$/, "");
+  }
+}
+
+const GENERIC_CAREERS_PATH_REGEX =
+  /^(?:\/(?:[a-z]{2}(?:-[a-z]{2})?))?(?:\/(?:about|company|en|us|in|uk))?(?:\/(?:careers?|jobs?|openings?|vacancies|work-with-us|join-us|join-our-team|ey))?\/?$/i;
+
+const JOB_ID_QUERY_PARAMS = ["gh_jid", "id", "jobid", "job_id", "job", "jid", "posting"];
+
+/**
+ * Determines whether an apply URL points to a specific job posting rather than
+ * a generic company home or careers landing page.
+ */
+export function isSpecificJobApplyUrl(rawUrl: string): boolean {
+  const cleaned = cleanTrackingUrl(rawUrl);
+  if (!cleaned) return false;
+
+  try {
+    const parsed = new URL(cleaned);
+    const pathname = parsed.pathname.trim();
+    const hasJobQuery = JOB_ID_QUERY_PARAMS.some((param) =>
+      Boolean(parsed.searchParams.get(param))
+    );
+
+    if (hasJobQuery) return true;
+    if (GENERIC_CAREERS_PATH_REGEX.test(pathname)) return false;
+
+    const segments = pathname.split("/").filter(Boolean);
+    if (segments.length === 0) return false;
+
+    return true;
+  } catch {
+    return false;
   }
 }
 

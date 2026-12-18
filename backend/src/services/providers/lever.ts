@@ -99,21 +99,33 @@ export const leverProvider: JobProvider = {
         (t): t is string => typeof t === "string" && t.trim().length > 0
       );
 
+      const empType = truncateString(cats.commitment, 120);
+      const salary = formatLeverSalary(raw.salaryRange);
+      const workMode = inferWorkMode([workplace, location]);
+
       jobs.push({
         title,
         company: "Lever",
-        description,
-        location,
-        workMode: inferWorkMode([workplace, location]),
-        employmentType: truncateString(cats.commitment, 120),
-        experienceLevel: inferExperienceLevel([title]),
-        category: truncateString(cats.department ?? cats.team, 160),
+        description: description ?? null,
+        location: location ?? null,
+        workMode,
+        employmentType: empType ?? null,
+        experienceLevel: inferExperienceLevel([title]) ?? null,
+        category: truncateString(cats.department ?? cats.team, 160) ?? null,
         tags,
-        salary: formatLeverSalary(raw.salaryRange),
+        salary: salary ?? null,
         skills: normalizeSkills(tags),
+        fieldProvenance: {
+          workMode: workplace ? "source" : workMode !== "unknown" ? "estimated" : undefined,
+          employmentType: empType ? "source" : undefined,
+          experience: "estimated",
+          salary: salary ? "source" : undefined,
+          category: "estimated",
+        },
         source: "lever",
         externalId,
         applyUrl,
+        originalUrl: applyUrl,
         publishedAt: parseSafeDate(raw.createdAt),
         isActive: true,
       });

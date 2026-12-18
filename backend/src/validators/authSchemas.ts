@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { canonicalSkill, isValidSkill, skillIdentity } from "../services/skillNormalization.js";
 
 const emailField = z
   .string()
@@ -39,7 +40,10 @@ export const resendVerificationSchema = z.object({
 
 export const loginSchema = z.object({
   email: emailField,
-  password: z.string().min(1, "Password is required").max(128, "Password is too long"),
+  password: z
+    .string()
+    .min(1, "Password is required")
+    .max(128, "Password is too long"),
 });
 
 export const forgotPasswordSchema = z.object({
@@ -56,3 +60,69 @@ export const resetPasswordSchema = z
     message: "Passwords do not match",
     path: ["confirmPassword"],
   });
+
+import { stacks, levels } from "../services/profile.js";
+const clean = z
+  .string()
+  .trim()
+  .regex(/^[^\x00-\x08\x0b\x0c\x0e-\x1f\x7f\ufffd]*$/);
+const skillField = z
+  .string()
+  .trim()
+  .min(1, "Skills cannot be empty")
+  .max(40, "Skills must be 40 characters or less")
+  .refine(isValidSkill, "Use only letters, numbers, spaces, +, #, ., -, and /")
+  .transform(canonicalSkill);
+const skillsField = z
+  .array(skillField)
+  .max(50, "Maximum 50 skills allowed")
+  .superRefine((skills, ctx) => {
+    const seen = new Set<string>();
+    skills.forEach((skill, index) => {
+      const key = skillIdentity(skill);
+      if (seen.has(key)) {
+        ctx.addIssue({
+          code: "custom",
+          message: "Duplicate skills are not allowed",
+          path: [index],
+        });
+      }
+      seen.add(key);
+    });
+  });
+export const updateProfileSchema = z
+  .object({
+    headline: clean.max(160).optional(),
+    targetRole: clean.max(100).optional(),
+    primaryStack: z.enum(stacks).optional(),
+    secondaryStacks: z.array(z.enum(stacks)).max(2).optional(),
+    experienceLevel: z.enum(levels).optional(),
+    education: clean.max(1500).optional(),
+    projects: clean.max(2000).optional(),
+    experience: clean.max(2000).optional(),
+    resume: z.never().optional(),
+    links: clean
+      .max(1500)
+      .refine(
+        (v) =>
+          !v ||
+          v
+            .split(/\s+/)
+            .every((s) => /^https:\/\//i.test(s) && URL.canParse(s)),
+        "Use HTTPS links separated by spaces",
+      )
+      .optional(),
+    fullName: clean.min(2).max(100).optional(),
+    skills: skillsField.optional(),
+  })
+  .strict()
+  .refine(v=>Object.keys(v).length>0,"Choose a profile field to save")
+  .refine(
+    (v) =>
+      (!v.secondaryStacks ||
+        new Set(v.secondaryStacks).size === v.secondaryStacks.length) &&
+      (!v.primaryStack ||
+        !v.secondaryStacks ||
+        !v.secondaryStacks.includes(v.primaryStack)),
+    "Choose distinct stacks",
+  );

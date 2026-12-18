@@ -1,6 +1,6 @@
 import crypto from "node:crypto";
 import type { AnyBulkWriteOperation, Types } from "mongoose";
-import { type IJob, Job, type JobSource } from "../models/Job.js";
+import { type IFieldProvenance, type IJob, Job, type JobSource } from "../models/Job.js";
 import {
   type IProviderSyncResult,
   type ISyncLog,
@@ -11,14 +11,31 @@ import {
   type SyncTrigger,
 } from "../models/SyncLog.js";
 import { AppError } from "../utils/AppError.js";
+import { safeErrorName } from "../utils/safeErrorName.js";
+import {
+  type DescriptionQuality,
+  evaluateDescriptionQuality,
+} from "./descriptionQuality.js";
+import {
+  evaluateExperienceTier,
+  type ExperienceTier,
+  formatExperienceRangeBadge,
+} from "./fresherFilter.js";
 import { classifyItJob, type ITCategory } from "./itJobClassifier.js";
 import {
   buildJobDedupeKey,
   inferExperienceLevel,
+  isSpecificJobApplyUrl,
   normalizeApplyUrl,
 } from "./jobDeduplication.js";
+import { runLinkCheckerBatch } from "./linkCheckerService.js";
+import { validateAndNormalizeJobUrl } from "./linkValidation.js";
 import { getActiveProviders, type JobProvider, type NormalizedJob } from "./providers/index.js";
 import { type PushSendFn, sendNewJobsPushNotification } from "./pushService.js";
+import {
+  type DigestMailerFn,
+  notifyUsersForNewJobs,
+} from "./userNotificationService.js";
 
 const LOCK_ID = "daily_job_sync";
 const LOCK_TTL_MS = 15 * 60 * 1000;
@@ -26,7 +43,20 @@ const BULK_CHUNK_SIZE = 500;
 
 export interface PreparedItJob extends NormalizedJob {
   itCategory: ITCategory;
-  sourceCategory?: string;
+  sourceCategory?: string | null;
+  rawDescription: string | null;
+  descriptionQuality: DescriptionQuality;
+  hasRealDescription: boolean;
+  structuredSummary: string[];
+  experienceTier: ExperienceTier;
+  minExperience: number | null;
+  maxExperience: number | null;
+  fresherFriendly: boolean;
+  fieldProvenance: IFieldProvenance;
+  cleanedApplyUrl: string;
+  cleanedOriginalUrl: string;
+  applyLinkSpecific: boolean;
+  postedDate: Date;
   dedupeKey: string;
   normalizedApplyUrl: string;
 }
@@ -78,17 +108,22 @@ async function acquireSyncLock(trigger: SyncTrigger): Promise<string> {
 
 async function releaseSyncLock(runId: string): Promise<void> {
   await SyncLock.deleteOne({ _id: LOCK_ID, runId }).catch((err) => {
-    console.error("[sync] Failed to release sync lock:", err);
+    console.error("[sync] Failed to release sync lock:", safeErrorName(err));
   });
 }
 
 /**
- * Filters out non-IT jobs, assigns one of the 9 IT categories, builds dedupe keys,
- * and removes intra-batch duplicates by (source+externalId), dedupeKey, or applyUrl.
+ * Filters out non-IT, invalid-URL, and non-fresher/senior jobs, evaluates description quality
+ * and experience tiers, builds dedupe keys, and removes intra-batch duplicates.
  */
-export function prepareAndDeduplicateItJobs(jobs: NormalizedJob[]): {
+export function prepareAndDeduplicateItJobs(
+  jobs: NormalizedJob[],
+  fallbackPostedDate = new Date()
+): {
   acceptedJobs: PreparedItJob[];
   skippedNonItCount: number;
+  skippedNonFresherCount: number;
+  skippedInvalidUrlCount: number;
   skippedBatchDuplicateCount: number;
 } {
   const seenExternal = new Set<string>();
@@ -97,9 +132,23 @@ export function prepareAndDeduplicateItJobs(jobs: NormalizedJob[]): {
 
   const acceptedJobs: PreparedItJob[] = [];
   let skippedNonItCount = 0;
+  let skippedNonFresherCount = 0;
+  let skippedInvalidUrlCount = 0;
   let skippedBatchDuplicateCount = 0;
 
   for (const job of jobs) {
+    const urlCheck = validateAndNormalizeJobUrl(job.applyUrl);
+    if (!urlCheck.valid || !urlCheck.normalizedUrl) {
+      skippedInvalidUrlCount += 1;
+      continue;
+    }
+
+    const origCheck = job.originalUrl
+      ? validateAndNormalizeJobUrl(job.originalUrl)
+      : urlCheck;
+    const cleanedApplyUrl = urlCheck.normalizedUrl;
+    const cleanedOriginalUrl = origCheck.normalizedUrl ?? cleanedApplyUrl;
+
     const classification = classifyItJob({
       title: job.title,
       sourceCategory: job.category,
@@ -112,12 +161,27 @@ export function prepareAndDeduplicateItJobs(jobs: NormalizedJob[]): {
       continue;
     }
 
+    const expEval = evaluateExperienceTier({
+      title: job.title,
+      description: job.description,
+      experience:
+        typeof job.minExperience === "number" || typeof job.maxExperience === "number"
+          ? { min: job.minExperience ?? null, max: job.maxExperience ?? null }
+          : undefined,
+      experienceText: job.experienceText,
+    });
+
+    if (!expEval.accepted || !expEval.fresherFriendly || !expEval.experienceTier) {
+      skippedNonFresherCount += 1;
+      continue;
+    }
+
     const dedupeKey = buildJobDedupeKey({
       title: job.title,
       company: job.company,
       location: job.location,
     });
-    const normalizedApplyUrl = normalizeApplyUrl(job.applyUrl);
+    const normalizedApplyUrl = normalizeApplyUrl(cleanedApplyUrl);
     const externalKey = `${job.source}::${job.externalId}`;
 
     if (
@@ -135,19 +199,56 @@ export function prepareAndDeduplicateItJobs(jobs: NormalizedJob[]): {
       seenApplyUrl.add(normalizedApplyUrl);
     }
 
+    const descEval = evaluateDescriptionQuality(job.description);
+    const derivedLevel =
+      formatExperienceRangeBadge(
+        expEval.minExperience,
+        expEval.maxExperience,
+        expEval.fresherFriendly
+      ) ??
+      job.experienceLevel ??
+      inferExperienceLevel([job.title]) ??
+      null;
+
     acceptedJobs.push({
       ...job,
+      description: descEval.rawDescription,
+      rawDescription: descEval.rawDescription,
+      descriptionQuality: descEval.descriptionQuality,
+      hasRealDescription: descEval.hasRealDescription,
+      structuredSummary: descEval.structuredSummary,
       itCategory: classification.category,
-      sourceCategory: job.category,
-      experienceLevel: job.experienceLevel ?? inferExperienceLevel([job.title]),
+      sourceCategory: job.category ?? null,
+      experienceTier: expEval.experienceTier,
+      minExperience: expEval.minExperience,
+      maxExperience: expEval.maxExperience,
+      fresherFriendly: expEval.fresherFriendly,
+      experienceLevel: derivedLevel,
+      fieldProvenance: {
+        workMode: job.fieldProvenance?.workMode,
+        employmentType: job.fieldProvenance?.employmentType,
+        experience:
+          job.fieldProvenance?.experience ??
+          (job.experienceText || typeof job.minExperience === "number"
+            ? "source"
+            : "estimated"),
+        salary: job.fieldProvenance?.salary,
+        category: job.fieldProvenance?.category ?? "estimated",
+      },
+      cleanedApplyUrl,
+      cleanedOriginalUrl,
+      applyLinkSpecific: isSpecificJobApplyUrl(cleanedApplyUrl),
+      postedDate: job.publishedAt ?? fallbackPostedDate,
       dedupeKey,
-      normalizedApplyUrl: normalizedApplyUrl || job.applyUrl,
+      normalizedApplyUrl: normalizedApplyUrl || cleanedApplyUrl,
     });
   }
 
   return {
     acceptedJobs,
     skippedNonItCount,
+    skippedNonFresherCount,
+    skippedInvalidUrlCount,
     skippedBatchDuplicateCount,
   };
 }
@@ -164,10 +265,12 @@ async function upsertProviderJobs(
   jobs: PreparedItJob[],
   fetchedAt: Date
 ): Promise<{
+  insertedIds: Types.ObjectId[];
   insertedCount: number;
   updatedCount: number;
   failedCount: number;
 }> {
+  const insertedIds: Types.ObjectId[] = [];
   let insertedCount = 0;
   let updatedCount = 0;
   let failedCount = 0;
@@ -212,24 +315,36 @@ async function upsertProviderJobs(
 
       const commonSetFields: Record<string, unknown> = {
         title: job.title,
-        company: job.company,
-        description: job.description,
-        location: job.location,
+        company: job.company ?? null,
+        description: job.rawDescription,
+        rawDescription: job.rawDescription,
+        descriptionQuality: job.descriptionQuality,
+        hasRealDescription: job.hasRealDescription,
+        structuredSummary: job.structuredSummary,
+        location: job.location ?? null,
         workMode: job.workMode,
-        employmentType: job.employmentType,
-        experienceLevel: job.experienceLevel,
+        employmentType: job.employmentType ?? null,
+        experienceLevel: job.experienceLevel ?? null,
+        experienceTier: job.experienceTier,
+        minExperience: job.minExperience,
+        maxExperience: job.maxExperience,
+        fresherFriendly: job.fresherFriendly,
         category: job.itCategory,
-        sourceCategory: job.sourceCategory,
-        salary: job.salary,
+        sourceCategory: job.sourceCategory ?? null,
+        salary: job.salary ?? null,
+        benefits: job.benefits ?? null,
         skills: job.skills,
-        applyUrl: job.applyUrl,
+        fieldProvenance: job.fieldProvenance,
+        applyUrl: job.cleanedApplyUrl,
+        originalUrl: job.cleanedOriginalUrl,
+        applyLinkSpecific: job.applyLinkSpecific,
+        postedDate: job.postedDate,
         publishedAt: job.publishedAt ?? null,
         fetchedAt,
         isActive: job.isActive,
       };
 
       if (matched) {
-        // Only update dedupeKey/normalizedApplyUrl if they don't collide with a different DB record
         const keyCollision = keyMatch && String(keyMatch._id) !== String(matched._id);
         const urlCollision = urlMatch && String(urlMatch._id) !== String(matched._id);
 
@@ -259,6 +374,8 @@ async function upsertProviderJobs(
               $setOnInsert: {
                 source: job.source,
                 externalId: job.externalId,
+                linkStatus: "unchecked",
+                checkFailures: 0,
               },
             },
             upsert: true,
@@ -273,44 +390,64 @@ async function upsertProviderJobs(
       const result = await Job.bulkWrite(ops, { ordered: false });
       insertedCount += result.upsertedCount ?? 0;
       updatedCount += result.modifiedCount ?? 0;
+      if (result.upsertedIds) {
+        for (const id of Object.values(result.upsertedIds)) {
+          if (id) insertedIds.push(id as Types.ObjectId);
+        }
+      }
     } catch (err) {
       const bulkErr = err as {
-        result?: { upsertedCount?: number; modifiedCount?: number };
+        result?: {
+          upsertedCount?: number;
+          modifiedCount?: number;
+          upsertedIds?: Record<string, Types.ObjectId>;
+        };
         writeErrors?: Array<{ index?: number; errmsg?: string }>;
       };
       insertedCount += bulkErr.result?.upsertedCount ?? 0;
       updatedCount += bulkErr.result?.modifiedCount ?? 0;
+      if (bulkErr.result?.upsertedIds) {
+        for (const id of Object.values(bulkErr.result.upsertedIds)) {
+          if (id) insertedIds.push(id);
+        }
+      }
       const errCount = bulkErr.writeErrors?.length ?? 0;
       failedCount += errCount;
       console.error(
         `[sync] Bulk write partial failure (${errCount} errors):`,
-        err instanceof Error ? err.message : err
+        safeErrorName(err),
       );
     }
   }
 
-  return { insertedCount, updatedCount, failedCount };
+  return { insertedIds, insertedCount, updatedCount, failedCount };
 }
 
 async function syncSingleProvider(
   provider: JobProvider,
   fetchedAt: Date
-): Promise<IProviderSyncResult> {
+): Promise<{
+  providerResult: IProviderSyncResult;
+  insertedIds: Types.ObjectId[];
+}> {
   const startMs = Date.now();
   const source: JobSource = provider.source;
 
   try {
     const rawNormalizedJobs = await provider.fetchJobs();
-    const { acceptedJobs, skippedNonItCount, skippedBatchDuplicateCount } =
-      prepareAndDeduplicateItJobs(rawNormalizedJobs);
-
-    const { insertedCount, updatedCount, failedCount } = await upsertProviderJobs(
+    const {
       acceptedJobs,
-      fetchedAt
-    );
+      skippedNonItCount,
+      skippedNonFresherCount,
+      skippedInvalidUrlCount,
+      skippedBatchDuplicateCount,
+    } = prepareAndDeduplicateItJobs(rawNormalizedJobs, fetchedAt);
+
+    const { insertedIds, insertedCount, updatedCount, failedCount } =
+      await upsertProviderJobs(acceptedJobs, fetchedAt);
 
     const durationMs = Date.now() - startMs;
-    const result: IProviderSyncResult = {
+    const providerResult: IProviderSyncResult = {
       source,
       status: "success",
       fetchedCount: acceptedJobs.length,
@@ -328,23 +465,23 @@ async function syncSingleProvider(
           lastSuccessAt: fetchedAt,
           lastStatus: "success",
           lastError: null,
-          lastFetchedCount: result.fetchedCount,
-          lastInsertedCount: result.insertedCount,
-          lastUpdatedCount: result.updatedCount,
-          lastFailedCount: result.failedCount,
+          lastFetchedCount: providerResult.fetchedCount,
+          lastInsertedCount: providerResult.insertedCount,
+          lastUpdatedCount: providerResult.updatedCount,
+          lastFailedCount: providerResult.failedCount,
         },
       },
       { upsert: true }
     );
 
     console.info(
-      `[sync] Provider "${source}" completed in ${durationMs}ms: raw=${rawNormalizedJobs.length}, itAccepted=${acceptedJobs.length}, skippedNonIt=${skippedNonItCount}, skippedDupes=${skippedBatchDuplicateCount}, inserted=${insertedCount}, updated=${updatedCount}, failed=${failedCount}`
+      `[sync] Provider "${source}" completed in ${durationMs}ms: raw=${rawNormalizedJobs.length}, accepted=${acceptedJobs.length}, skippedNonIt=${skippedNonItCount}, skippedNonFresher=${skippedNonFresherCount}, skippedUrl=${skippedInvalidUrlCount}, skippedDupes=${skippedBatchDuplicateCount}, inserted=${insertedCount}, updated=${updatedCount}, failed=${failedCount}`
     );
 
-    return result;
+    return { providerResult, insertedIds };
   } catch (err) {
     const durationMs = Date.now() - startMs;
-    const errorMessage = err instanceof Error ? err.message : String(err);
+    const errorMessage = safeErrorName(err);
 
     await ProviderState.findOneAndUpdate(
       { source },
@@ -365,14 +502,17 @@ async function syncSingleProvider(
     console.error(`[sync] Provider "${source}" failed in ${durationMs}ms: ${errorMessage}`);
 
     return {
-      source,
-      status: "failed",
-      fetchedCount: 0,
-      insertedCount: 0,
-      updatedCount: 0,
-      failedCount: 1,
-      durationMs,
-      errorMessage: errorMessage.slice(0, 1000),
+      providerResult: {
+        source,
+        status: "failed",
+        fetchedCount: 0,
+        insertedCount: 0,
+        updatedCount: 0,
+        failedCount: 1,
+        durationMs,
+        errorMessage: errorMessage.slice(0, 1000),
+      },
+      insertedIds: [],
     };
   }
 }
@@ -382,7 +522,10 @@ export interface RunJobSyncOptions {
   triggeredByUserId?: Types.ObjectId | string | null;
   providers?: JobProvider[];
   skipPush?: boolean;
+  skipUserNotifications?: boolean;
+  skipLinkCheck?: boolean;
   sendNotificationFn?: PushSendFn;
+  sendEmailFn?: DigestMailerFn;
 }
 
 export async function runJobSync(options: RunJobSyncOptions): Promise<ISyncLog> {
@@ -397,7 +540,7 @@ export async function runJobSync(options: RunJobSyncOptions): Promise<ISyncLog> 
     totals: { fetched: 0, inserted: 0, updated: 0, failed: 0 },
     providers: [],
     notificationSent: false,
-  });
+  }).catch(async error=>{await releaseSyncLock(runId);throw error});
 
   try {
     const providers = options.providers ?? getActiveProviders();
@@ -405,9 +548,11 @@ export async function runJobSync(options: RunJobSyncOptions): Promise<ISyncLog> 
       providers.map((provider) => syncSingleProvider(provider, startedAt))
     );
 
+    const allInsertedIds: Types.ObjectId[] = [];
     const providerResults: IProviderSyncResult[] = settled.map((entry, idx) => {
       if (entry.status === "fulfilled") {
-        return entry.value;
+        allInsertedIds.push(...entry.value.insertedIds);
+        return entry.value.providerResult;
       }
       const source = providers[idx].source;
       return {
@@ -418,8 +563,7 @@ export async function runJobSync(options: RunJobSyncOptions): Promise<ISyncLog> 
         updatedCount: 0,
         failedCount: 1,
         durationMs: Date.now() - startedAt.getTime(),
-        errorMessage:
-          entry.reason instanceof Error ? entry.reason.message : String(entry.reason),
+          errorMessage: safeErrorName(entry.reason),
       };
     });
 
@@ -443,9 +587,46 @@ export async function runJobSync(options: RunJobSyncOptions): Promise<ISyncLog> 
       status = "partial";
     }
 
+    // Check newly imported job links right after import
+    let linkCheckResult:
+      | {
+          checked: number;
+          ok: number;
+          blocked: number;
+          broken: number;
+          expired: number;
+          redirected: number;
+        }
+      | undefined;
+
+    if (!options.skipLinkCheck && allInsertedIds.length > 0) {
+      const linkSummary = await runLinkCheckerBatch({
+        jobIds: allInsertedIds.map((id) => id.toString()),
+      });
+      linkCheckResult = {
+        checked: linkSummary.checked,
+        ok: linkSummary.ok,
+        blocked: linkSummary.blocked,
+        broken: linkSummary.broken,
+        expired: linkSummary.expired,
+        redirected: linkSummary.redirected,
+      };
+    }
+
+    // Notify subscribed users via Web Push (summarized) and in-app/email grouped notifications
     let notificationSent = false;
     let notificationResult:
       | { attempted: number; sent: number; failed: number; removedExpired: number }
+      | undefined;
+    let userNotificationResult:
+      | {
+          usersMatched: number;
+          notificationsCreated: number;
+          emailsQueued: number;
+          emailsSent: number;
+          emailsFailed: number;
+          duplicatesSkipped: number;
+        }
       | undefined;
 
     if (!options.skipPush && totals.inserted > 0) {
@@ -453,6 +634,17 @@ export async function runJobSync(options: RunJobSyncOptions): Promise<ISyncLog> 
         sendNotificationFn: options.sendNotificationFn,
       });
       notificationSent = notificationResult.sent > 0;
+    }
+
+    if (!options.skipUserNotifications && allInsertedIds.length > 0) {
+      userNotificationResult = await notifyUsersForNewJobs(
+        allInsertedIds,
+        syncLog._id,
+        { sendEmailFn: options.sendEmailFn }
+      );
+      if (userNotificationResult.notificationsCreated > 0) {
+        notificationSent = true;
+      }
     }
 
     const finishedAt = new Date();
@@ -467,16 +659,19 @@ export async function runJobSync(options: RunJobSyncOptions): Promise<ISyncLog> 
           providers: providerResults,
           notificationSent,
           ...(notificationResult ? { notificationResult } : {}),
+          ...(userNotificationResult ? { userNotificationResult } : {}),
+          ...(linkCheckResult ? { linkCheckResult } : {}),
         },
       },
       { returnDocument: "after" }
     );
 
     console.info(
-      `[sync] Run ${String(syncLog._id)} finished (${status}): fetched=${totals.fetched}, inserted=${totals.inserted}, updated=${totals.updated}, failed=${totals.failed}, pushSent=${notificationResult?.sent ?? 0}`
+      `[sync] Run ${String(syncLog._id)} finished (${status}): fetched=${totals.fetched}, inserted=${totals.inserted}, updated=${totals.updated}, failed=${totals.failed}, inAppNotifs=${userNotificationResult?.notificationsCreated ?? 0}, pushSent=${notificationResult?.sent ?? 0}`
     );
 
-    return updatedLog ?? syncLog;
+    if(!updatedLog)throw new Error("Sync log could not be saved.")
+    return updatedLog;
   } catch (err) {
     const finishedAt = new Date();
     await SyncLog.findByIdAndUpdate(syncLog._id, {

@@ -6,16 +6,25 @@ import React, { Suspense, useState } from "react";
 import { Lock } from "lucide-react";
 import {
   AuthAlert,
+  AuthContextBanner,
   AuthInput,
   AuthSegmentedTabs,
   AuthSubmitButton,
+  useAuthFormError,
 } from "@/components/auth/AuthFormParts";
-import { ApiError, APP_NAME, authApi } from "@/lib/api";
-import { validateConfirmPassword, validatePassword } from "@/lib/validation";
+import { APP_NAME, authApi } from "@/lib/api";
+import {
+  getSafeNextPath,
+  validateConfirmPassword,
+  validatePassword,
+} from "@/lib/validation";
 
 function ResetPasswordForm() {
   const router = useRouter();
   const searchParams = useSearchParams();
+  const rawNext = searchParams.get("next");
+  const safeNext = getSafeNextPath(rawNext);
+  const nextQuery = rawNext ? `?next=${encodeURIComponent(safeNext)}` : "";
   const token = searchParams.get("token") || "";
 
   const [password, setPassword] = useState("");
@@ -24,23 +33,13 @@ function ResetPasswordForm() {
     password?: string;
     confirmPassword?: string;
   }>({});
-  const [formError, setFormError] = useState<string | null>(null);
-  const [tokenExpiredOrInvalid, setTokenExpiredOrInvalid] = useState(false);
   const [successMessage, setSuccessMessage] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
+  const authError = useAuthFormError("reset");
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
-    setFormError(null);
-    setTokenExpiredOrInvalid(false);
-
-    if (!token) {
-      setTokenExpiredOrInvalid(true);
-      setFormError(
-        "No reset token was found in this link. Please request a new password reset email."
-      );
-      return;
-    }
+    authError.clear();
 
     const passwordErr = validatePassword(password);
     const confirmErr = validateConfirmPassword(password, confirmPassword);
@@ -56,34 +55,21 @@ function ResetPasswordForm() {
     setLoading(true);
 
     try {
-      const res = await authApi.resetPassword({
+      await authApi.resetPassword({
         token,
         password,
         confirmPassword,
       });
-      setSuccessMessage(res.message);
+      setSuccessMessage("Your password has been updated. You can now log in.");
       setTimeout(() => {
-        router.replace("/login?reset=success");
+        router.replace(`/login?reset=success${nextQuery ? `&${nextQuery.slice(1)}` : ""}`);
       }, 1200);
     } catch (err) {
-      if (err instanceof ApiError) {
-        setFormError(err.message);
-        if (err.errors) {
-          setFieldErrors({
-            password: err.errors.password?.[0],
-            confirmPassword: err.errors.confirmPassword?.[0],
-          });
-        }
-        if (
-          err.code === "TOKEN_EXPIRED" ||
-          err.code === "TOKEN_USED" ||
-          err.code === "TOKEN_INVALID"
-        ) {
-          setTokenExpiredOrInvalid(true);
-        }
-      } else {
-        setFormError("Unable to reset password right now. Please try again.");
-      }
+      const mapped = authError.report(err);
+      setFieldErrors({
+        password: mapped.fieldErrors.password,
+        confirmPassword: mapped.fieldErrors.confirmPassword,
+      });
     } finally {
       setLoading(false);
     }
@@ -91,10 +77,13 @@ function ResetPasswordForm() {
 
   return (
     <div>
+      {rawNext ? (
+        <AuthContextBanner path={safeNext} purpose="recovery" />
+      ) : null}
       <AuthSegmentedTabs
         tabs={[
-          { label: "Forgot", href: "/forgot-password", active: false },
-          { label: "Reset", href: "/reset-password", active: true },
+          { label: "Forgot", href: `/forgot-password${nextQuery}`, active: false },
+          { label: "Reset", href: `/reset-password${nextQuery}`, active: true },
         ]}
       />
 
@@ -106,13 +95,13 @@ function ResetPasswordForm() {
         account.
       </p>
 
-      {!token && !formError && !successMessage ? (
+      {!token && !successMessage ? (
         <AuthAlert
-          variant="info"
-          message="Open the password reset link from your email, or request a new recovery link."
+          variant="error"
+          message="This link has expired. Request a new one."
           action={
             <Link
-              href="/forgot-password"
+              href={`/forgot-password${nextQuery}`}
               className="font-semibold text-indigo-800 underline underline-offset-2 hover:text-indigo-950"
             >
               Request a reset link
@@ -122,18 +111,23 @@ function ResetPasswordForm() {
       ) : null}
 
       {successMessage ? (
-        <AuthAlert variant="success" message={successMessage} />
+        <AuthAlert
+          variant="success"
+          message={successMessage}
+          onDismiss={() => setSuccessMessage(null)}
+        />
       ) : null}
 
-      {formError ? (
+      {authError.error ? (
         <AuthAlert
           variant="error"
-          message={formError}
+          message={authError.error.message}
+          onDismiss={authError.clear}
           action={
-            tokenExpiredOrInvalid ? (
+            authError.error.action === "request-reset" ? (
               <Link
-                href="/forgot-password"
-                className="font-semibold text-red-800 underline underline-offset-2 hover:text-red-950"
+                href={`/forgot-password${nextQuery}`}
+                className="font-semibold underline underline-offset-2"
               >
                 Request a new reset link
               </Link>
@@ -182,7 +176,9 @@ function ResetPasswordForm() {
         <AuthSubmitButton
           loading={loading}
           loadingText="Updating password..."
-          disabled={!token || Boolean(successMessage)}
+          disabled={
+            !token || Boolean(successMessage) || authError.retrySeconds > 0
+          }
         >
           Update Password
         </AuthSubmitButton>
@@ -190,7 +186,7 @@ function ResetPasswordForm() {
 
       <div className="mt-5 text-center">
         <Link
-          href="/login"
+          href={`/login${nextQuery}`}
           className="text-[12.5px] font-medium text-[#4F46E5] hover:text-[#4338CA]"
         >
           &larr; Back to Log In

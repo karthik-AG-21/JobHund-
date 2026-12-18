@@ -1,27 +1,34 @@
 "use client";
 
 import Link from "next/link";
-import React, { useState } from "react";
+import { useSearchParams } from "next/navigation";
+import React, { Suspense, useState } from "react";
 import { Mail } from "lucide-react";
 import {
   AuthAlert,
+  AuthContextBanner,
   AuthInput,
   AuthSegmentedTabs,
   AuthSubmitButton,
+  useAuthFormError,
 } from "@/components/auth/AuthFormParts";
-import { ApiError, authApi } from "@/lib/api";
-import { validateEmail } from "@/lib/validation";
+import { authApi } from "@/lib/api";
+import { getSafeNextPath, validateEmail } from "@/lib/validation";
 
-export default function ForgotPasswordPage() {
+function ForgotPasswordForm() {
+  const searchParams = useSearchParams();
+  const rawNext = searchParams.get("next");
+  const safeNext = getSafeNextPath(rawNext);
+  const nextQuery = rawNext ? `?next=${encodeURIComponent(safeNext)}` : "";
   const [email, setEmail] = useState("");
   const [emailError, setEmailError] = useState<string | undefined>();
-  const [formError, setFormError] = useState<string | null>(null);
   const [successMessage, setSuccessMessage] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
+  const authError = useAuthFormError("forgot");
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
-    setFormError(null);
+    authError.clear();
     setSuccessMessage(null);
 
     const err = validateEmail(email);
@@ -34,17 +41,13 @@ export default function ForgotPasswordPage() {
     setLoading(true);
 
     try {
-      const res = await authApi.forgotPassword(email.trim());
-      setSuccessMessage(res.message);
+      await authApi.forgotPassword(email.trim());
+      setSuccessMessage(
+        "If an account exists for this email, you’ll receive a reset link shortly.",
+      );
     } catch (apiErr) {
-      if (apiErr instanceof ApiError) {
-        setFormError(apiErr.message);
-        if (apiErr.errors?.email?.[0]) {
-          setEmailError(apiErr.errors.email[0]);
-        }
-      } else {
-        setFormError("Unable to process request right now. Please try again.");
-      }
+      const mapped = authError.report(apiErr);
+      setEmailError(mapped.fieldErrors.email);
     } finally {
       setLoading(false);
     }
@@ -52,10 +55,13 @@ export default function ForgotPasswordPage() {
 
   return (
     <div>
+      {rawNext ? (
+        <AuthContextBanner path={safeNext} purpose="recovery" />
+      ) : null}
       <AuthSegmentedTabs
         tabs={[
-          { label: "Forgot", href: "/forgot-password", active: true },
-          { label: "Reset", href: "/reset-password", active: false },
+          { label: "Forgot", href: `/forgot-password${nextQuery}`, active: true },
+          { label: "Reset", href: `/reset-password${nextQuery}`, active: false },
         ]}
       />
 
@@ -67,9 +73,19 @@ export default function ForgotPasswordPage() {
       </p>
 
       {successMessage ? (
-        <AuthAlert variant="success" message={successMessage} />
+        <AuthAlert
+          variant="success"
+          message={successMessage}
+          onDismiss={() => setSuccessMessage(null)}
+        />
       ) : null}
-      {formError ? <AuthAlert variant="error" message={formError} /> : null}
+      {authError.error ? (
+        <AuthAlert
+          variant="error"
+          message={authError.error.message}
+          onDismiss={authError.clear}
+        />
+      ) : null}
 
       <form onSubmit={handleSubmit} noValidate className="space-y-4">
         <AuthInput
@@ -88,7 +104,11 @@ export default function ForgotPasswordPage() {
           icon={<Mail className="h-4 w-4" />}
         />
 
-        <AuthSubmitButton loading={loading} loadingText="Sending reset link...">
+        <AuthSubmitButton
+          loading={loading}
+          loadingText="Sending reset link..."
+          disabled={authError.retrySeconds > 0}
+        >
           Send Reset Link
         </AuthSubmitButton>
       </form>
@@ -96,7 +116,7 @@ export default function ForgotPasswordPage() {
       <div className="mt-5 text-center space-y-1.5">
         <div>
           <Link
-            href="/login"
+            href={`/login${nextQuery}`}
             className="text-[12.5px] font-medium text-[#4F46E5] hover:text-[#4338CA]"
           >
             &larr; Back to Log In
@@ -104,5 +124,13 @@ export default function ForgotPasswordPage() {
         </div>
       </div>
     </div>
+  );
+}
+
+export default function ForgotPasswordPage() {
+  return (
+    <Suspense fallback={<div className="h-80 animate-pulse rounded-xl bg-slate-100" />}>
+      <ForgotPasswordForm />
+    </Suspense>
   );
 }

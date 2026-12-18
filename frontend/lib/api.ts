@@ -5,6 +5,8 @@ export interface AuthUser {
   fullName: string;
   email: string;
   role: UserRole;
+  skills: string[];
+  lastJobsVisitAt: string | null;
   isVerified: boolean;
   verifiedAt: string | null;
   createdAt: string;
@@ -18,22 +20,48 @@ export type JobSource =
   | "lever";
 
 export type WorkMode = "remote" | "hybrid" | "onsite" | "unknown";
+export type ExperienceTier = "fresher" | "entry" | "stretch";
+export type LinkStatus =
+  | "unchecked"
+  | "ok"
+  | "broken"
+  | "blocked"
+  | "expired"
+  | "redirected";
 
 export interface JobListing {
   id: string;
   title: string;
   company: string | null;
   description: string | null;
+  rawDescription: string | null;
+  descriptionQuality: "full" | "minimal";
+  hasRealDescription: boolean;
+  structuredSummary: string[];
   location: string | null;
   workMode: WorkMode;
   employmentType: string | null;
   experienceLevel: string | null;
+  experienceTier: ExperienceTier;
+  minExperience: number | null;
+  maxExperience: number | null;
+  fresherFriendly: boolean;
   category: string | null;
   salary: string | null;
+  benefits: string | null;
   skills: string[];
+  matchScore?: number | null;
+  fieldProvenance: Record<string, "source" | "estimated">;
   source: JobSource;
   externalId: string;
   applyUrl: string;
+  originalUrl: string;
+  applyLinkSpecific: boolean;
+  linkStatus: LinkStatus;
+  lastCheckedAt: string | null;
+  finalUrl: string | null;
+  httpStatus: number | null;
+  postedDate: string | null;
   publishedAt: string | null;
   fetchedAt: string | null;
   isActive: boolean;
@@ -41,6 +69,12 @@ export interface JobListing {
 
 export interface CategoryFacet {
   name: string;
+  count: number;
+}
+
+export interface ExperienceOptionFacet {
+  value: ExperienceTier;
+  label: string;
   count: number;
 }
 
@@ -61,11 +95,159 @@ export interface JobsListResponse {
     modes: WorkMode[];
     locations: string[];
     employmentTypes: string[];
-    experienceLevels: string[];
+    experienceOptions: ExperienceOptionFacet[];
   };
   meta: {
     lastSyncedAt: string | null;
+    previousJobsVisitAt: string | null;
   };
+}
+
+export interface JobSkillMatchResult {
+  requiredSkills: string[];
+  niceToHaveSkills: string[];
+  matched: Array<{
+    name: string;
+    importance: "required" | "niceToHave";
+    source: "Profile" | "Resume" | "Both";
+  }>;
+  resumeOnly: Array<{
+    name: string;
+    importance: "required" | "niceToHave";
+    source: "Resume";
+  }>;
+  missing: Array<{
+    name: string;
+    importance: "required" | "niceToHave";
+    descriptionQuote: string;
+    practicalSuggestion: string;
+  }>;
+  score: number | null;
+  label: string;
+  scoreFormula: string;
+  limitedDetails: boolean;
+  hasResume: boolean;
+  hasPrimaryRole: boolean;
+  profileSkills: string[];
+  resumeEdits: {
+    missingKeywords: string[];
+    suggestions: string[];
+    templates: Array<{ before: string; after: string }>;
+  };
+}
+
+export interface InAppNotification {
+  id: string;
+  type: "new_jobs" | "application_reminder" | "system";
+  title: string;
+  message: string;
+  link: string;
+  jobIds: string[];
+  readAt: string | null;
+  createdAt: string;
+}
+
+export interface NotificationPreferenceData {
+  inApp: boolean;
+  email: boolean;
+  frequency: "instant" | "daily" | "weekly";
+  categories: string[];
+  locations: string[];
+  workModes: Array<"remote" | "hybrid" | "onsite">;
+  keywords: string[];
+  experienceTiers: ExperienceTier[];
+  lastDigestSentAt: string | null;
+}
+
+export interface ProblemLinkRow {
+  id: string;
+  title: string;
+  company: string | null;
+  source: JobSource;
+  applyUrl: string;
+  originalUrl: string;
+  finalUrl: string | null;
+  linkStatus: LinkStatus;
+  httpStatus: number | null;
+  checkFailures: number;
+  lastCheckedAt: string | null;
+  reportCount: number;
+}
+
+export type ApplicationStatus =
+  | "viewed"
+  | "saved"
+  | "apply_clicked"
+  | "applied"
+  | "interview"
+  | "offer"
+  | "rejected";
+
+export type TrackerColumnStatus =
+  | "saved"
+  | "applied"
+  | "interview"
+  | "offer"
+  | "rejected";
+
+export interface StatusHistoryEntry {
+  status: ApplicationStatus;
+  date: string;
+}
+
+export interface ApplicationStatusSummary {
+  status: ApplicationStatus;
+  notes: string;
+  viewedAt: string | null;
+  savedAt: string | null;
+  appliedAt: string | null;
+  updatedAt: string;
+  statusHistory: StatusHistoryEntry[];
+}
+
+export interface ApplicationRecord {
+  id: string;
+  userId?: string;
+  jobId: string;
+  status: ApplicationStatus;
+  notes: string;
+  statusHistory: StatusHistoryEntry[];
+  viewedAt: string | null;
+  savedAt: string | null;
+  appliedAt: string | null;
+  createdAt: string;
+  updatedAt: string;
+  job?: {
+    id: string;
+    title: string;
+    company: string | null;
+    description: string | null;
+    location: string | null;
+    workMode: WorkMode;
+    employmentType: string | null;
+    experienceLevel: string | null;
+    minExperience: number | null;
+    maxExperience: number | null;
+    fresherFriendly: boolean;
+    category: string | null;
+    salary: string | null;
+    skills: string[];
+    source: JobSource;
+    externalId: string;
+    applyUrl: string;
+    postedDate: string | null;
+  };
+}
+
+export interface ApplicationsListResponse {
+  success: boolean;
+  stats: {
+    totalTracked: number;
+    appliedThisWeek: number;
+    interviews: number;
+    offers: number;
+  };
+  applications: ApplicationRecord[];
 }
 
 export interface ProviderSyncState {
@@ -132,19 +314,31 @@ export class ApiError extends Error {
   public readonly status: number;
   public readonly code?: string;
   public readonly errors?: Record<string, string[]>;
+  public readonly retryAfterSeconds?: number;
 
   constructor(
     message: string,
     status: number,
     code?: string,
-    errors?: Record<string, string[]>
+    errors?: Record<string, string[]>,
+    retryAfterSeconds?: number,
   ) {
     super(message);
     this.name = "ApiError";
     this.status = status;
     this.code = code;
     this.errors = errors;
+    this.retryAfterSeconds = retryAfterSeconds;
   }
+}
+
+function parseRetryAfter(value: string | null): number | undefined {
+  if (!value) return undefined;
+  const seconds = Number(value);
+  if (Number.isFinite(seconds) && seconds >= 0) return Math.ceil(seconds);
+  const timestamp = Date.parse(value);
+  if (Number.isNaN(timestamp)) return undefined;
+  return Math.max(0, Math.ceil((timestamp - Date.now()) / 1000));
 }
 
 export const API_BASE_URL =
@@ -152,7 +346,7 @@ export const API_BASE_URL =
 
 export const APP_NAME = process.env.NEXT_PUBLIC_APP_NAME || "JobHund";
 
-async function request<T>(path: string, init?: RequestInit): Promise<T> {
+export async function request<T>(path: string, init?: RequestInit): Promise<T> {
   let response: Response;
   try {
     response = await fetch(`${API_BASE_URL}${path}`, {
@@ -165,7 +359,7 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
     });
   } catch {
     throw new ApiError(
-      "Unable to reach the authentication server. Make sure the backend is running.",
+      "Cannot reach the server. Check your connection and retry.",
       0,
       "NETWORK_ERROR"
     );
@@ -173,20 +367,29 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
 
   let data: Record<string, unknown> = {};
   try {
-    data = (await response.json()) as Record<string, unknown>;
+    const parsed:unknown=await response.json()
+    if(!parsed||typeof parsed!=="object")throw new Error("Missing response")
+    data=parsed as Record<string,unknown>
   } catch {
-    // Non-JSON response
+    throw new ApiError(
+      "The server returned an unreadable response.",
+      response.status,
+      undefined,
+      undefined,
+      parseRetryAfter(response.headers.get("Retry-After")),
+    )
   }
 
-  if (!response.ok) {
+  if (!response.ok || data.success!==true) {
     throw new ApiError(
-      (typeof data.message === "string" && data.message) ||
+      response.status===401&&path!=="/api/auth/login"?"Your session expired. Please sign in again.":(typeof data.message === "string" && data.message) ||
         "Request failed. Please try again.",
       response.status,
       typeof data.code === "string" ? data.code : undefined,
       typeof data.errors === "object" && data.errors !== null
         ? (data.errors as Record<string, string[]>)
-        : undefined
+        : undefined,
+      parseRetryAfter(response.headers.get("Retry-After")),
     );
   }
 
@@ -251,6 +454,16 @@ export const authApi = {
     });
   },
 
+  updateProfile(payload: Record<string,string|string[]>) {
+    return request<{ success: boolean; message: string; user: AuthUser }>(
+      "/api/auth/profile",
+      {
+        method: "PATCH",
+        body: JSON.stringify(payload),
+      }
+    );
+  },
+
   forgotPassword(email: string) {
     return request<{ success: boolean; message: string }>(
       "/api/auth/forgot-password",
@@ -276,6 +489,23 @@ export const authApi = {
   },
 };
 
+export interface SkillSuggestionsResponse {
+  success: boolean;
+  items: string[];
+  suggested: string[];
+}
+
+export const skillsApi = {
+  suggest(query: string, role?: string) {
+    const params = new URLSearchParams({ q: query });
+    if (role) params.set("role", role);
+    return request<SkillSuggestionsResponse>(
+      `/api/skills/suggest?${params.toString()}`,
+      { method: "GET" },
+    );
+  },
+};
+
 export const jobsApi = {
   list(params: {
     page?: number;
@@ -287,6 +517,12 @@ export const jobsApi = {
     location?: string;
     employmentType?: string;
     experience?: string;
+    hideMinimalWithoutLink?: boolean;
+    showBrokenLinks?: boolean;
+    posted?: string;
+    sort?: "newest" | "oldest";
+    appStatus?: "all" | "not_applied" | "applied";
+    jobIds?: string;
   }) {
     const query = new URLSearchParams();
     if (params.page) query.set("page", String(params.page));
@@ -306,17 +542,57 @@ export const jobsApi = {
     if (params.experience && params.experience !== "all") {
       query.set("experience", params.experience);
     }
+    if (params.hideMinimalWithoutLink) query.set("hideMinimalWithoutLink", "true");
+    if (params.showBrokenLinks) query.set("showBrokenLinks", "true");
+    if (params.posted && params.posted !== "any") {
+      query.set("posted", params.posted);
+    }
+    if (params.sort && params.sort !== "newest") {
+      query.set("sort", params.sort);
+    }
+    if (params.appStatus && params.appStatus !== "all") {
+      query.set("appStatus", params.appStatus);
+    }
+    if (params.jobIds?.trim()) {
+      query.set("jobIds", params.jobIds.trim());
+    }
     const qs = query.toString();
     return request<JobsListResponse>(`/api/jobs${qs ? `?${qs}` : ""}`, {
       method: "GET",
     });
   },
 
+  markVisited() {
+    return request<{ success: boolean }>("/api/jobs/visited", {
+      method: "POST",
+    });
+  },
+
   getById(id: string) {
-    return request<{ success: boolean; job: JobListing }>(
-      `/api/jobs/${encodeURIComponent(id)}`,
-      { method: "GET" }
+    return request<{
+      success: boolean;
+      job: JobListing;
+      similarJobs?: JobListing[];
+    }>(`/api/jobs/${encodeURIComponent(id)}`, { method: "GET" });
+  },
+
+  match(id: string) {
+    return request<{ success: boolean } & JobSkillMatchResult>(
+      `/api/jobs/${encodeURIComponent(id)}/match`,
+      { method: "GET", cache: "no-store" },
     );
+  },
+
+  reportBrokenLink(id: string, reason?: string) {
+    return request<{
+      success: boolean;
+      message: string;
+      reportCount: number;
+      recheckTriggered: boolean;
+    }>(`/api/jobs/${encodeURIComponent(id)}/report-broken`, {
+      method: "POST",
+      body: JSON.stringify({ reason }),
+    });
   },
 
   getSyncStatus() {
@@ -334,9 +610,114 @@ export const jobsApi = {
       method: "POST",
     });
   },
+
+  simulateImport() {
+    return request<{
+      success: boolean;
+      message: string;
+      summary: {
+        runId: string;
+        inserted: number;
+        usersMatched: number;
+        notificationsCreated: number;
+        emailsQueued: number;
+        emailsSent: number;
+        emailsFailed: number;
+        duplicatesSkipped: number;
+      };
+    }>("/api/jobs/simulate-import", {
+      method: "POST",
+    });
+  },
+
+  listProblemLinks(status = "all") {
+    const qs = status !== "all" ? `?status=${encodeURIComponent(status)}` : "";
+    return request<{
+      success: boolean;
+      counts: { broken: number; expired: number; blocked: number };
+      links: ProblemLinkRow[];
+    }>(`/api/jobs/admin/links${qs}`, { method: "GET" });
+  },
+
+  recheckLink(id: string) {
+    return request<{
+      success: boolean;
+      message: string;
+      jobLink: {
+        linkStatus: LinkStatus;
+        httpStatus: number | null;
+        checkFailures: number;
+        lastCheckedAt: string | null;
+        finalUrl: string | null;
+      };
+    }>(`/api/jobs/admin/links/${encodeURIComponent(id)}/recheck`, {
+      method: "POST",
+    });
+  },
 };
 
 export const notificationsApi = {
+  list(page = 1, limit = 15) {
+    return request<{
+      success: boolean;
+      notifications: InAppNotification[];
+      unreadCount: number;
+      pagination: {
+        page: number;
+        limit: number;
+        total: number;
+        totalPages: number;
+        hasPrev: boolean;
+        hasNext: boolean;
+      };
+    }>(`/api/notifications?page=${page}&limit=${limit}`, { method: "GET" });
+  },
+
+  unreadCount() {
+    return request<{ success: boolean; unreadCount: number }>(
+      "/api/notifications/unread-count",
+      { method: "GET" }
+    );
+  },
+
+  markRead(id: string) {
+    return request<{
+      success: boolean;
+      unreadCount: number;
+      notification: { id: string; readAt: string | null };
+    }>(`/api/notifications/${encodeURIComponent(id)}/read`, {
+      method: "PATCH",
+    });
+  },
+
+  markAllRead() {
+    return request<{
+      success: boolean;
+      markedCount: number;
+      unreadCount: number;
+    }>("/api/notifications/read-all", { method: "PATCH" });
+  },
+
+  getPreferences() {
+    return request<{
+      success: boolean;
+      preferences: NotificationPreferenceData;
+    }>("/api/notifications/preferences", { method: "GET" });
+  },
+
+  updatePreferences(
+    payload: Partial<Omit<NotificationPreferenceData, "lastDigestSentAt">>
+  ) {
+    return request<{
+      success: boolean;
+      message: string;
+      preferences: NotificationPreferenceData;
+    }>("/api/notifications/preferences", {
+      method: "PUT",
+      body: JSON.stringify(payload),
+    });
+  },
+
   getStatus() {
     return request<NotificationStatusResponse>("/api/notifications/status", {
       method: "GET",
@@ -367,5 +748,103 @@ export const notificationsApi = {
       method: "DELETE",
       body: JSON.stringify(endpoint ? { endpoint } : {}),
     });
+  },
+};
+
+export const applicationsApi = {
+  list(params?: {
+    status?: string;
+    search?: string;
+    workMode?: string;
+    sort?: "newest" | "oldest" | "company_asc";
+  }) {
+    const query = new URLSearchParams();
+    if (params?.status && params.status !== "all") query.set("status", params.status);
+    if (params?.search?.trim()) query.set("search", params.search.trim());
+    if (params?.workMode && params.workMode !== "all") {
+      query.set("workMode", params.workMode);
+    }
+    if (params?.sort) query.set("sort", params.sort);
+    const qs = query.toString();
+    return request<ApplicationsListResponse>(
+      `/api/applications${qs ? `?${qs}` : ""}`,
+      { method: "GET" }
+    );
+  },
+
+  batchStatuses(jobIds: string[]) {
+    if (jobIds.length === 0) {
+      return Promise.resolve({
+        success: true,
+        statuses: {} as Record<string, ApplicationStatusSummary>,
+      });
+    }
+    const qs = new URLSearchParams({ jobIds: jobIds.join(",") }).toString();
+    return request<{
+      success: boolean;
+      statuses: Record<string, ApplicationStatusSummary>;
+    }>(`/api/applications/status?${qs}`, { method: "GET" });
+  },
+
+  recordView(jobId: string) {
+    return request<{ success: boolean; application: ApplicationRecord }>(
+      "/api/applications/view",
+      {
+        method: "POST",
+        body: JSON.stringify({ jobId }),
+      }
+    );
+  },
+
+  save(jobId: string) {
+    return request<{
+      success: boolean;
+      message: string;
+      application: ApplicationRecord;
+    }>("/api/applications/save", {
+      method: "POST",
+      body: JSON.stringify({ jobId }),
+    });
+  },
+
+  unsave(jobId: string) {
+    return request<{
+      success: boolean;
+      message: string;
+      application: ApplicationRecord | null;
+    }>("/api/applications/save", {
+      method: "DELETE",
+      body: JSON.stringify({ jobId }),
+    });
+  },
+
+  applyClick(jobId: string) {
+    return request<{ success: boolean; application: ApplicationRecord }>(
+      "/api/applications/apply-click",
+      {
+        method: "POST",
+        body: JSON.stringify({ jobId }),
+      }
+    );
+  },
+
+  update(
+    jobId: string,
+    payload: { status?: ApplicationStatus; notes?: string }
+  ) {
+    return request<{ success: boolean; application: ApplicationRecord }>(
+      `/api/applications/${encodeURIComponent(jobId)}`,
+      {
+        method: "PATCH",
+        body: JSON.stringify(payload),
+      }
+    );
+  },
+
+  remove(jobId: string) {
+    return request<{ success: boolean; message: string }>(
+      `/api/applications/${encodeURIComponent(jobId)}`,
+      { method: "DELETE" }
+    );
   },
 };

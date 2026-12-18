@@ -1,20 +1,40 @@
 "use client";
 
 import Link from "next/link";
-import React, { useState } from "react";
-import { AlertCircle, CheckCircle2, Eye, EyeOff, Loader2, Lock } from "lucide-react";
+import React, { useEffect, useState } from "react";
+import {
+  AlertCircle,
+  CheckCircle2,
+  Eye,
+  EyeOff,
+  Loader2,
+  Lock,
+  X,
+} from "lucide-react";
+import {
+  mapAuthError,
+  type AuthErrorAction,
+  type AuthFieldErrors,
+  type AuthFormContext,
+} from "@/lib/authErrors";
+import { getAuthContextMessage, type AuthContextPurpose } from "@/lib/validation";
 
-export function AuthContextBanner({ path }: { path: string }) {
+export function AuthContextBanner({
+  path,
+  purpose = "login",
+}: {
+  path: string;
+  purpose?: AuthContextPurpose;
+}) {
+  const message = getAuthContextMessage(path, purpose);
+  if (!message) return null;
   return (
-    <div className="mb-5 flex items-center gap-2 rounded-lg border border-[#E6E8F2] bg-[#F3F4FA] px-3.5 py-2 text-[12px] text-slate-600">
-      <Lock className="h-3.5 w-3.5 shrink-0 text-slate-500" />
-      <span>
-        Sign in to continue to{" "}
-        <code className="font-mono text-[11.5px] font-medium text-slate-700">
-          {path}
-        </code>
-        .
-      </span>
+    <div className="mb-5 flex items-center gap-2 rounded-lg border border-[#E6E8F2] bg-[#F3F4FA] px-3.5 py-2 text-[12px] text-slate-600 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200">
+      <Lock
+        aria-hidden="true"
+        className="h-3.5 w-3.5 shrink-0 text-slate-500 dark:text-slate-300"
+      />
+      <span>{message}</span>
     </div>
   );
 }
@@ -50,21 +70,24 @@ export function AuthAlert({
   variant,
   message,
   action,
+  onDismiss,
 }: {
   variant: "error" | "success" | "info";
   message: string;
   action?: React.ReactNode;
+  onDismiss?: () => void;
 }) {
   const styles =
     variant === "error"
-      ? "border-red-200 bg-red-50 text-red-700"
+      ? "border-amber-200 bg-amber-50 text-amber-900 dark:border-amber-800 dark:bg-amber-950/40 dark:text-amber-100"
       : variant === "success"
-        ? "border-emerald-200 bg-emerald-50 text-emerald-700"
-        : "border-indigo-200 bg-indigo-50 text-indigo-700";
+        ? "border-emerald-200 bg-emerald-50 text-emerald-700 dark:border-emerald-800 dark:bg-emerald-950/40 dark:text-emerald-100"
+        : "border-indigo-200 bg-indigo-50 text-indigo-700 dark:border-indigo-800 dark:bg-indigo-950/40 dark:text-indigo-100";
 
   return (
     <div
       role={variant === "error" ? "alert" : "status"}
+      aria-live={variant === "error" ? "assertive" : "polite"}
       className={`mb-4 rounded-lg border px-3.5 py-2.5 text-[12.5px] leading-relaxed ${styles}`}
     >
       <div className="flex items-start gap-2">
@@ -77,9 +100,64 @@ export function AuthAlert({
           <p>{message}</p>
           {action ? <div className="mt-2">{action}</div> : null}
         </div>
+        {onDismiss ? (
+          <button
+            type="button"
+            onClick={onDismiss}
+            aria-label="Dismiss message"
+            className="shrink-0 rounded p-0.5 opacity-70 hover:opacity-100 focus-visible:outline-2"
+          >
+            <X className="h-4 w-4" />
+          </button>
+        ) : null}
       </div>
     </div>
   );
+}
+
+export function useAuthFormError(context: AuthFormContext) {
+  const [error, setError] = useState<{
+    message: string;
+    fieldErrors: AuthFieldErrors;
+    action?: AuthErrorAction;
+  } | null>(null);
+  const [retrySeconds, setRetrySeconds] = useState(0);
+
+  useEffect(() => {
+    if (retrySeconds <= 0) return;
+    const timer = window.setTimeout(
+      () => setRetrySeconds((current) => Math.max(0, current - 1)),
+      1000,
+    );
+    return () => window.clearTimeout(timer);
+  }, [retrySeconds]);
+
+  function clear() {
+    setError(null);
+    setRetrySeconds(0);
+  }
+
+  function report(
+    reason: unknown,
+    overrideContext: AuthFormContext = context,
+  ) {
+    const mapped = mapAuthError(reason, overrideContext);
+    setError(mapped);
+    setRetrySeconds(mapped.retryAfterSeconds ?? 0);
+    return mapped;
+  }
+
+  const message =
+    error && retrySeconds > 0
+      ? `${error.message} Try again in ${retrySeconds} seconds.`
+      : error?.message ?? null;
+
+  return {
+    error: error ? { ...error, message: message ?? error.message } : null,
+    retrySeconds,
+    clear,
+    report,
+  };
 }
 
 interface AuthInputProps extends React.InputHTMLAttributes<HTMLInputElement> {

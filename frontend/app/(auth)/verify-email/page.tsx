@@ -4,8 +4,13 @@ import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import React, { Suspense, useEffect, useState } from "react";
 import { CheckCircle2, Loader2, Mail, RefreshCw } from "lucide-react";
-import { AuthAlert, AuthInput } from "@/components/auth/AuthFormParts";
-import { ApiError, authApi } from "@/lib/api";
+import {
+  AuthAlert,
+  AuthInput,
+  useAuthFormError,
+} from "@/components/auth/AuthFormParts";
+import { authApi } from "@/lib/api";
+import { mapAuthError } from "@/lib/authErrors";
 import { validateEmail } from "@/lib/validation";
 
 const inFlightVerifications = new Map<
@@ -17,7 +22,7 @@ function verifyEmailOnce(token: string) {
   const existing = inFlightVerifications.get(token);
   if (existing) return existing;
 
-  const request = authApi.verifyEmail(token);
+  const request = authApi.verifyEmail(token).catch(error=>{inFlightVerifications.delete(token);throw error});
   inFlightVerifications.set(token, request);
   return request;
 }
@@ -34,14 +39,14 @@ function VerifyEmailContent() {
   const [message, setMessage] = useState<string>(
     token
       ? "Verifying your email address..."
-      : "Verification token is missing. Request a new verification link below."
+      : "This verification link has expired or is invalid. Request a new one below."
   );
 
   const [email, setEmail] = useState(initialEmail);
   const [emailError, setEmailError] = useState<string | undefined>();
   const [resending, setResending] = useState(false);
   const [resendSuccess, setResendSuccess] = useState<string | null>(null);
-  const [resendError, setResendError] = useState<string | null>(null);
+  const resendError = useAuthFormError("resend");
 
   useEffect(() => {
     if (!token) return;
@@ -69,11 +74,7 @@ function VerifyEmailContent() {
       .catch((err) => {
         if (cancelled) return;
         setStatus("error");
-        setMessage(
-          err instanceof ApiError
-            ? err.message
-            : "This verification link is invalid or has expired."
-        );
+        setMessage(mapAuthError(err, "verify").message);
       });
 
     return () => {
@@ -87,7 +88,7 @@ function VerifyEmailContent() {
   async function handleResend(e: React.FormEvent) {
     e.preventDefault();
     setResendSuccess(null);
-    setResendError(null);
+    resendError.clear();
 
     const err = validateEmail(email);
     if (err) {
@@ -98,14 +99,13 @@ function VerifyEmailContent() {
     setEmailError(undefined);
     setResending(true);
     try {
-      const res = await authApi.resendVerification(email.trim());
-      setResendSuccess(res.message);
-    } catch (apiErr) {
-      setResendError(
-        apiErr instanceof ApiError
-          ? apiErr.message
-          : "Unable to resend verification email."
+      await authApi.resendVerification(email.trim());
+      setResendSuccess(
+        "If an unverified account matches this email, a new link is on its way.",
       );
+    } catch (apiErr) {
+      const mapped = resendError.report(apiErr);
+      setEmailError(mapped.fieldErrors.email);
     } finally {
       setResending(false);
     }
@@ -153,12 +153,26 @@ function VerifyEmailContent() {
             verification email below.
           </p>
 
-          <AuthAlert variant="error" message={message} />
-          {resendSuccess ? (
-            <AuthAlert variant="success" message={resendSuccess} />
+          {message ? (
+            <AuthAlert
+              variant="error"
+              message={message}
+              onDismiss={() => setMessage("")}
+            />
           ) : null}
-          {resendError ? (
-            <AuthAlert variant="error" message={resendError} />
+          {resendSuccess ? (
+            <AuthAlert
+              variant="success"
+              message={resendSuccess}
+              onDismiss={() => setResendSuccess(null)}
+            />
+          ) : null}
+          {resendError.error ? (
+            <AuthAlert
+              variant="error"
+              message={resendError.error.message}
+              onDismiss={resendError.clear}
+            />
           ) : null}
 
           <form onSubmit={handleResend} noValidate className="space-y-4">
@@ -180,7 +194,7 @@ function VerifyEmailContent() {
 
             <button
               type="submit"
-              disabled={resending}
+              disabled={resending || resendError.retrySeconds > 0}
               className="flex h-10 w-full items-center justify-center gap-2 rounded-lg bg-[#5246E5] px-4 text-[13.5px] font-semibold text-white shadow-sm transition-colors hover:bg-[#4338CA] disabled:opacity-60"
             >
               <RefreshCw className={`h-4 w-4 ${resending ? "animate-spin" : ""}`} />

@@ -2,55 +2,29 @@ import nodemailer, { type Transporter } from "nodemailer";
 import { env, isProduction } from "../config/env.js";
 
 let cachedTransporter: Transporter | null = null;
-let usingJsonFallback = false;
 
 async function getTransporter(): Promise<Transporter> {
   if (cachedTransporter) {
     return cachedTransporter;
   }
 
-  if (env.SMTP_HOST && env.SMTP_USER && env.SMTP_PASS) {
-    cachedTransporter = nodemailer.createTransport({
-      host: env.SMTP_HOST,
-      port: env.SMTP_PORT,
-      secure: env.SMTP_SECURE,
-      auth: {
-        user: env.SMTP_USER,
-        pass: env.SMTP_PASS,
-      },
-    });
-    return cachedTransporter;
-  }
-
-  if (isProduction) {
+  if (!env.SMTP_HOST || !env.SMTP_USER || !env.SMTP_PASS) {
+    const environment = isProduction ? "production" : "development";
     throw new Error(
-      "SMTP configuration missing in production. Set SMTP_HOST, SMTP_PORT, SMTP_USER, and SMTP_PASS."
+      `SMTP configuration missing in ${environment}. Set SMTP_HOST, SMTP_PORT, SMTP_USER, and SMTP_PASS.`,
     );
   }
 
-  try {
-    const testAccount = await nodemailer.createTestAccount();
-    cachedTransporter = nodemailer.createTransport({
-      host: testAccount.smtp.host,
-      port: testAccount.smtp.port,
-      secure: testAccount.smtp.secure,
-      auth: {
-        user: testAccount.user,
-        pass: testAccount.pass,
-      },
-    });
-    console.log(
-      `[Mailer] Using Nodemailer Ethereal test SMTP account (${testAccount.user}). Preview URLs will be logged below.`
-    );
-    return cachedTransporter;
-  } catch {
-    usingJsonFallback = true;
-    cachedTransporter = nodemailer.createTransport({ jsonTransport: true });
-    console.warn(
-      "[Mailer] SMTP credentials not set and Ethereal unavailable offline. Using dev console transport."
-    );
-    return cachedTransporter;
-  }
+  cachedTransporter = nodemailer.createTransport({
+    host: env.SMTP_HOST,
+    port: env.SMTP_PORT,
+    secure: env.SMTP_SECURE,
+    auth: {
+      user: env.SMTP_USER,
+      pass: env.SMTP_PASS,
+    },
+  });
+  return cachedTransporter;
 }
 
 function escapeHtml(value: string): string {
@@ -101,7 +75,7 @@ export async function sendVerificationEmail(params: {
   verifyUrl: string;
 }): Promise<void> {
   const transporter = await getTransporter();
-  const info = await transporter.sendMail({
+  await transporter.sendMail({
     from: env.SMTP_FROM,
     to: params.to,
     subject: `Verify your ${env.APP_NAME} email address`,
@@ -116,19 +90,6 @@ export async function sendVerificationEmail(params: {
     }),
   });
 
-  if (!isProduction) {
-    const previewUrl = nodemailer.getTestMessageUrl(info);
-    if (previewUrl) {
-      console.log(`[Mailer] Verification email preview URL: ${previewUrl}`);
-    } else if (usingJsonFallback) {
-      console.log(`[Mailer] Dev verification link for ${params.to}: ${params.verifyUrl}`);
-    } else {
-      console.log(
-        `[Mailer] Verification email queued via ${env.SMTP_HOST} (from=${env.SMTP_FROM}, to=${params.to}, response=${info.response})`
-      );
-      console.log(`[Mailer] Dev verification link: ${params.verifyUrl}`);
-    }
-  }
 }
 
 export async function sendPasswordResetEmail(params: {
@@ -137,7 +98,7 @@ export async function sendPasswordResetEmail(params: {
   resetUrl: string;
 }): Promise<void> {
   const transporter = await getTransporter();
-  const info = await transporter.sendMail({
+  await transporter.sendMail({
     from: env.SMTP_FROM,
     to: params.to,
     subject: `Reset your ${env.APP_NAME} password`,
@@ -152,17 +113,88 @@ export async function sendPasswordResetEmail(params: {
     }),
   });
 
-  if (!isProduction) {
-    const previewUrl = nodemailer.getTestMessageUrl(info);
-    if (previewUrl) {
-      console.log(`[Mailer] Password reset email preview URL: ${previewUrl}`);
-    } else if (usingJsonFallback) {
-      console.log(`[Mailer] Dev password reset link for ${params.to}: ${params.resetUrl}`);
-    } else {
-      console.log(
-        `[Mailer] Password reset email queued via ${env.SMTP_HOST} (from=${env.SMTP_FROM}, to=${params.to}, response=${info.response})`
-      );
-      console.log(`[Mailer] Dev password reset link: ${params.resetUrl}`);
-    }
-  }
+}
+
+export interface DigestEmailJobItem {
+  id: string;
+  title: string;
+  company?: string | null;
+  location?: string | null;
+  category?: string | null;
+  experienceTier?: string | null;
+  jobUrl: string;
+}
+
+export async function sendJobDigestEmail(params: {
+  to: string;
+  fullName: string;
+  frequencyLabel: string;
+  jobs: DigestEmailJobItem[];
+  viewAllUrl: string;
+  unsubscribeUrl: string;
+}): Promise<void> {
+  const transporter = await getTransporter();
+  const safeName = escapeHtml(env.APP_NAME);
+  const count = params.jobs.length;
+  const subject = `${count} new IT ${count === 1 ? "job matches" : "jobs match"} your ${env.APP_NAME} profile`;
+
+  const listItemsHtml = params.jobs
+    .slice(0, 12)
+    .map(
+      (j) => `
+      <li style="margin:0 0 12px; padding:12px; border:1px solid #e2e8f0; border-radius:10px; background:#f8fafc;">
+        <div style="font-size:14px; font-weight:600; color:#0f172a;">
+          <a href="${escapeHtml(j.jobUrl)}" style="color:#4f46e5; text-decoration:none;">${escapeHtml(j.title)}</a>
+        </div>
+        <div style="font-size:12px; color:#475569; margin-top:4px;">
+          ${escapeHtml([j.company || "Company", j.location, j.category].filter(Boolean).join(" · "))}
+        </div>
+      </li>`
+    )
+    .join("");
+
+  const html = `
+    <div style="font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;background:#f5f6fb;padding:32px 16px;color:#0f172a;">
+      <div style="max-width:560px;margin:0 auto;background:#ffffff;border-radius:16px;border:1px solid #e2e8f0;overflow:hidden;">
+        <div style="background:linear-gradient(135deg,#4f46e5,#7c3aed);padding:24px 28px;color:#ffffff;">
+          <div style="font-size:18px;font-weight:700;">${safeName}</div>
+          <div style="font-size:13px;opacity:0.9;margin-top:4px;">${escapeHtml(params.frequencyLabel)} Job Digest</div>
+        </div>
+        <div style="padding:28px;">
+          <p style="margin:0 0 12px;font-size:15px;font-weight:600;">Hi ${escapeHtml(params.fullName)},</p>
+          <p style="margin:0 0 18px;font-size:14px;line-height:1.6;color:#475569;">
+            We found <strong>${count}</strong> new fresher IT ${count === 1 ? "opening" : "openings"} matching your skills and preferences.
+          </p>
+          <ul style="list-style:none;padding:0;margin:0 0 22px;">${listItemsHtml}</ul>
+          <a href="${escapeHtml(params.viewAllUrl)}" style="display:inline-block;background:#4f46e5;color:#ffffff;text-decoration:none;font-size:14px;font-weight:600;padding:12px 22px;border-radius:10px;">
+            View Matching Jobs
+          </a>
+          <p style="margin:24px 0 0;font-size:12px;color:#64748b;">
+            Don't want job digest emails? <a href="${escapeHtml(params.unsubscribeUrl)}" style="color:#4f46e5;">Unsubscribe from email alerts</a>.
+          </p>
+        </div>
+      </div>
+    </div>
+  `;
+
+  const textLines = [
+    `Hi ${params.fullName},`,
+    "",
+    `${count} new IT jobs match your ${env.APP_NAME} profile:`,
+    ...params.jobs
+      .slice(0, 12)
+      .map((j) => `- ${j.title} (${j.company || "Company"}): ${j.jobUrl}`),
+    "",
+    `View all matching jobs: ${params.viewAllUrl}`,
+    `Unsubscribe: ${params.unsubscribeUrl}`,
+  ];
+
+  await transporter.sendMail({
+    from: env.SMTP_FROM,
+    to: params.to,
+    subject,
+    text: textLines.join("\n"),
+    html,
+  });
+
 }

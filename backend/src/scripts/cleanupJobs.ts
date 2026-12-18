@@ -1,27 +1,47 @@
 import mongoose from "mongoose";
 import { connectDatabase } from "../config/db.js";
+import { Application } from "../models/Application.js";
 import { Job } from "../models/Job.js";
+import { evaluateDescriptionQuality } from "../services/descriptionQuality.js";
+import {
+  evaluateExperienceTier,
+  type ExperienceTier,
+  formatExperienceRangeBadge,
+} from "../services/fresherFilter.js";
 import { classifyItJob, type ITCategory } from "../services/itJobClassifier.js";
 import {
   buildJobDedupeKey,
   inferExperienceLevel,
+  isSpecificJobApplyUrl,
   normalizeApplyUrl,
 } from "../services/jobDeduplication.js";
+import { validateAndNormalizeJobUrl } from "../services/linkValidation.js";
+import { safeErrorName } from "../utils/safeErrorName.js";
 
 interface RawJobDoc {
   _id: mongoose.Types.ObjectId;
   title: string;
   company?: string | null;
+  description?: string | null;
+  rawDescription?: string | null;
   location?: string | null;
+  workMode?: string | null;
   employmentType?: string | null;
   experienceLevel?: string | null;
+  experienceTier?: ExperienceTier | null;
+  minExperience?: number | null;
+  maxExperience?: number | null;
+  fresherFriendly?: boolean;
   category?: string | null;
   sourceCategory?: string | null;
+  salary?: string | null;
   skills?: string[];
   source: string;
   externalId: string;
   applyUrl: string;
+  originalUrl?: string | null;
   isActive?: boolean;
+  postedDate?: Date | null;
   publishedAt?: Date | null;
   fetchedAt?: Date | null;
   createdAt?: Date | null;
@@ -35,9 +55,6 @@ interface JobReferenceInfo {
 
 const KNOWN_REF_FIELDS = ["jobId", "job", "savedJobs", "appliedJobs"];
 
-/**
- * Finds collections in MongoDB that reference Job ObjectIds (saved/applied/tracker).
- */
 async function findReferencedJobIds(): Promise<{
   referencedIds: Set<string>;
   refLocations: JobReferenceInfo[];
@@ -47,6 +64,15 @@ async function findReferencedJobIds(): Promise<{
   const referencedIds = new Set<string>();
   const refLocations: JobReferenceInfo[] = [];
 
+  const appDocs = await Application.find({})
+    .select("jobId")
+    .lean<Array<{ jobId: mongoose.Types.ObjectId }>>();
+  for (const app of appDocs) {
+    if (app.jobId) {
+      referencedIds.add(app.jobId.toString());
+    }
+  }
+
   for (const colInfo of collections) {
     if (
       colInfo.name === "jobs" ||
@@ -54,7 +80,10 @@ async function findReferencedJobIds(): Promise<{
       colInfo.name === "synclocks" ||
       colInfo.name === "providerstates" ||
       colInfo.name === "pushsubscriptions" ||
-      colInfo.name === "authtokens"
+      colInfo.name === "authtokens" ||
+      colInfo.name === "notifications" ||
+      colInfo.name === "notificationpreferences" ||
+      colInfo.name === "notifiedjobs"
     ) {
       continue;
     }
@@ -156,7 +185,9 @@ async function run(): Promise<void> {
   const dryRun = !applyMode;
 
   console.log(
-    `\n=== JobHund Cleanup & Deduplication (${dryRun ? "DRY RUN" : "APPLY MODE"}) ===`
+    `\n=== JobHund Full Cleanup (IT + Experience Tiers + Description Quality + URL Clean + Dedupe) [${
+      dryRun ? "DRY RUN" : "APPLY MODE"
+    }] ===`
   );
 
   await connectDatabase();
@@ -168,66 +199,152 @@ async function run(): Promise<void> {
 
   const allJobs = await Job.find({})
     .select(
-      "_id title company location employmentType experienceLevel category sourceCategory skills source externalId applyUrl isActive publishedAt fetchedAt createdAt"
+      "_id title company description rawDescription location workMode employmentType experienceLevel experienceTier minExperience maxExperience fresherFriendly category sourceCategory salary skills source externalId applyUrl originalUrl isActive postedDate publishedAt fetchedAt createdAt"
     )
     .lean<RawJobDoc[]>();
 
   console.log(`Total jobs currently in database: ${allJobs.length}`);
 
-  interface CandidateItJob {
+  interface CandidateJob {
     doc: RawJobDoc;
     itCategory: ITCategory;
-    sourceCategory?: string;
-    experienceLevel?: string;
+    sourceCategory?: string | null;
+    experienceTier: ExperienceTier;
+    minExperience: number | null;
+    maxExperience: number | null;
+    fresherFriendly: boolean;
+    experienceLevel?: string | null;
+    rawDescription: string | null;
+    descriptionQuality: "full" | "minimal";
+    hasRealDescription: boolean;
+    structuredSummary: string[];
+    cleanedApplyUrl: string;
+    cleanedOriginalUrl: string;
+    applyLinkSpecific: boolean;
+    postedDate: Date;
     dedupeKey: string;
     normalizedApplyUrl: string;
   }
 
-  const nonItDeletions: Array<{ doc: RawJobDoc; reason: string; isReferenced: boolean }> = [];
-  const itCandidates: CandidateItJob[] = [];
+  const nonItDeletions: Array<{ doc: RawJobDoc; reason: string }> = [];
+  const nonFresherDeletions: Array<{ doc: RawJobDoc; reason: string }> = [];
+  const invalidUrlDeletions: Array<{ doc: RawJobDoc; reason: string }> = [];
+  const protectedReferencedKept: Array<{ doc: RawJobDoc; reason: string }> = [];
+  const candidates: CandidateJob[] = [];
+
+  let minimalDescCount = 0;
+  let fullDescCount = 0;
+  let genericLinkCount = 0;
 
   for (const doc of allJobs) {
+    const isReferenced = referencedIds.has(doc._id.toString());
+    const urlCheck = validateAndNormalizeJobUrl(doc.applyUrl);
+
+    if (!urlCheck.valid || !urlCheck.normalizedUrl) {
+      if (isReferenced) {
+        protectedReferencedKept.push({ doc, reason: urlCheck.reason ?? "Invalid URL" });
+      } else {
+        invalidUrlDeletions.push({ doc, reason: urlCheck.reason ?? "Invalid URL" });
+        continue;
+      }
+    }
+
+    const cleanedApplyUrl = urlCheck.normalizedUrl ?? doc.applyUrl;
+    const origCheck = doc.originalUrl
+      ? validateAndNormalizeJobUrl(doc.originalUrl)
+      : urlCheck;
+    const cleanedOriginalUrl = origCheck.normalizedUrl ?? cleanedApplyUrl;
+    const applyLinkSpecific = isSpecificJobApplyUrl(cleanedApplyUrl);
+    if (!applyLinkSpecific) genericLinkCount += 1;
+
     const sourceCat = doc.sourceCategory ?? doc.category ?? undefined;
-    const result = classifyItJob({
+    const itRes = classifyItJob({
       title: doc.title,
       sourceCategory: sourceCat,
       skills: doc.skills ?? [],
     });
 
-    if (!result.accepted || !result.category) {
-      nonItDeletions.push({
-        doc,
-        reason: result.reason,
-        isReferenced: referencedIds.has(doc._id.toString()),
-      });
-      continue;
+    if (!itRes.accepted || !itRes.category) {
+      if (isReferenced) {
+        protectedReferencedKept.push({ doc, reason: itRes.reason });
+      } else {
+        nonItDeletions.push({ doc, reason: itRes.reason });
+        continue;
+      }
     }
 
-    itCandidates.push({
+    const existingText = doc.rawDescription ?? doc.description ?? "";
+    const descEval = evaluateDescriptionQuality(existingText);
+    if (descEval.hasRealDescription) fullDescCount += 1;
+    else minimalDescCount += 1;
+
+    const expEval = evaluateExperienceTier({
+      title: doc.title,
+      description: descEval.rawDescription ?? existingText,
+      experience:
+        typeof doc.minExperience === "number" || typeof doc.maxExperience === "number"
+          ? { min: doc.minExperience ?? null, max: doc.maxExperience ?? null }
+          : undefined,
+      experienceText: doc.experienceLevel,
+    });
+
+    if (!expEval.accepted) {
+      if (isReferenced) {
+        protectedReferencedKept.push({ doc, reason: expEval.reason });
+      } else {
+        nonFresherDeletions.push({ doc, reason: expEval.reason });
+        continue;
+      }
+    }
+
+    const resolvedCategory: ITCategory = itRes.category ?? "Software Development";
+    const resolvedTier: ExperienceTier = expEval.experienceTier ?? "fresher";
+    const postedDate =
+      doc.postedDate ?? doc.publishedAt ?? doc.fetchedAt ?? doc.createdAt ?? new Date();
+
+    const experienceLevel =
+      formatExperienceRangeBadge(
+        expEval.minExperience,
+        expEval.maxExperience,
+        expEval.fresherFriendly
+      ) ??
+      doc.experienceLevel ??
+      inferExperienceLevel([doc.title, doc.employmentType ?? undefined]) ??
+      null;
+
+    candidates.push({
       doc,
-      itCategory: result.category,
-      sourceCategory: sourceCat,
-      experienceLevel:
-        doc.experienceLevel ??
-        inferExperienceLevel([doc.title, doc.employmentType ?? undefined]),
+      itCategory: resolvedCategory,
+      sourceCategory: sourceCat ?? null,
+      experienceTier: resolvedTier,
+      minExperience: expEval.minExperience,
+      maxExperience: expEval.maxExperience,
+      fresherFriendly: expEval.accepted ? expEval.fresherFriendly : false,
+      experienceLevel,
+      rawDescription: descEval.rawDescription,
+      descriptionQuality: descEval.descriptionQuality,
+      hasRealDescription: descEval.hasRealDescription,
+      structuredSummary: descEval.structuredSummary,
+      cleanedApplyUrl,
+      cleanedOriginalUrl,
+      applyLinkSpecific,
+      postedDate,
       dedupeKey: buildJobDedupeKey({
         title: doc.title,
         company: doc.company,
         location: doc.location,
       }),
-      normalizedApplyUrl: normalizeApplyUrl(doc.applyUrl),
+      normalizedApplyUrl: normalizeApplyUrl(cleanedApplyUrl),
     });
   }
 
-  // Group duplicate IT candidates using Union-Find across:
-  // 1) source + externalId, 2) dedupeKey, 3) normalizedApplyUrl
-  const uf = new UnionFind(itCandidates.length);
+  const uf = new UnionFind(candidates.length);
   const firstByExternal = new Map<string, number>();
   const firstByDedupeKey = new Map<string, number>();
   const firstByApplyUrl = new Map<string, number>();
 
-  for (let i = 0; i < itCandidates.length; i += 1) {
-    const c = itCandidates[i];
+  for (let i = 0; i < candidates.length; i += 1) {
+    const c = candidates[i];
     const extKey = `${c.doc.source}::${c.doc.externalId}`;
 
     if (firstByExternal.has(extKey)) {
@@ -251,27 +368,30 @@ async function run(): Promise<void> {
     }
   }
 
-  const groups = new Map<number, CandidateItJob[]>();
-  for (let i = 0; i < itCandidates.length; i += 1) {
+  const groups = new Map<number, CandidateJob[]>();
+  for (let i = 0; i < candidates.length; i += 1) {
     const root = uf.find(i);
     if (!groups.has(root)) groups.set(root, []);
-    groups.get(root)!.push(itCandidates[i]);
+    groups.get(root)!.push(candidates[i]);
   }
 
-  const keptItJobs: CandidateItJob[] = [];
+  const keptJobs: CandidateJob[] = [];
   const duplicateDeletions: Array<{
-    duplicate: CandidateItJob;
-    kept: CandidateItJob;
+    duplicate: CandidateJob;
+    kept: CandidateJob;
     matchReason: string;
   }> = [];
   const remap = new Map<string, mongoose.Types.ObjectId>();
 
   for (const group of groups.values()) {
-    // Pick canonical job: prefer referenced saved/applied job, then active, then earliest created
     group.sort((a, b) => {
       const aRef = referencedIds.has(a.doc._id.toString()) ? 1 : 0;
       const bRef = referencedIds.has(b.doc._id.toString()) ? 1 : 0;
       if (aRef !== bRef) return bRef - aRef;
+
+      const aDesc = a.hasRealDescription ? 1 : 0;
+      const bDesc = b.hasRealDescription ? 1 : 0;
+      if (aDesc !== bDesc) return bDesc - aDesc;
 
       const aActive = a.doc.isActive ? 1 : 0;
       const bActive = b.doc.isActive ? 1 : 0;
@@ -283,12 +403,15 @@ async function run(): Promise<void> {
     });
 
     const canonical = group[0];
-    keptItJobs.push(canonical);
+    keptJobs.push(canonical);
 
     for (let i = 1; i < group.length; i += 1) {
       const dup = group[i];
       const reasons: string[] = [];
-      if (`${dup.doc.source}::${dup.doc.externalId}` === `${canonical.doc.source}::${canonical.doc.externalId}`) {
+      if (
+        `${dup.doc.source}::${dup.doc.externalId}` ===
+        `${canonical.doc.source}::${canonical.doc.externalId}`
+      ) {
         reasons.push("source+externalId");
       }
       if (dup.dedupeKey === canonical.dedupeKey) {
@@ -310,43 +433,31 @@ async function run(): Promise<void> {
     }
   }
 
-  // Category distribution of remaining IT jobs
-  const categoryCounts = new Map<string, number>();
-  for (const job of keptItJobs) {
-    categoryCounts.set(job.itCategory, (categoryCounts.get(job.itCategory) ?? 0) + 1);
+  const tierCounts = { fresher: 0, entry: 0, stretch: 0 };
+  for (const job of keptJobs) {
+    if (job.experienceTier in tierCounts) {
+      tierCounts[job.experienceTier] += 1;
+    }
   }
 
   console.log("\n--- Summary ---");
-  console.log(`Scanned total:         ${allJobs.length}`);
-  console.log(`Non-IT to delete:      ${nonItDeletions.length}`);
-  console.log(`Duplicates to delete:  ${duplicateDeletions.length}`);
-  console.log(`IT jobs to keep:       ${keptItJobs.length}`);
-  console.log(`Saved/Applied remaps:  ${remap.size}`);
-
-  console.log("\nIT Category Breakdown (kept):");
-  for (const [cat, count] of Array.from(categoryCounts.entries()).sort((a, b) => b[1] - a[1])) {
-    console.log(`  - ${cat}: ${count}`);
-  }
-
-  console.log(`\nSample Non-IT jobs to delete (showing up to 25 of ${nonItDeletions.length}):`);
-  for (const item of nonItDeletions.slice(0, 25)) {
-    console.log(
-      `  [${item.doc.source}] "${item.doc.title}" (${item.doc.company ?? "—"}) -> ${item.reason}${
-        item.isReferenced ? " [REFERENCED]" : ""
-      }`
-    );
-  }
-
-  console.log(`\nSample Duplicate jobs to delete (showing up to 25 of ${duplicateDeletions.length}):`);
-  for (const item of duplicateDeletions.slice(0, 25)) {
-    console.log(
-      `  [${item.duplicate.doc.source}] "${item.duplicate.doc.title}" (${item.duplicate.doc.company ?? "—"}) -> matches [${item.kept.doc.source}] (${item.matchReason})`
-    );
-  }
+  console.log(`Scanned total:                ${allJobs.length}`);
+  console.log(`Invalid URLs to delete:       ${invalidUrlDeletions.length}`);
+  console.log(`Non-IT to delete:             ${nonItDeletions.length}`);
+  console.log(`Non-fresher/Senior to delete: ${nonFresherDeletions.length}`);
+  console.log(`Duplicates to delete:         ${duplicateDeletions.length}`);
+  console.log(`Protected saved/applied kept: ${protectedReferencedKept.length}`);
+  console.log(`Kept IT jobs total:           ${keptJobs.length}`);
+  console.log(`  - Fresher tier (0-1 yrs):   ${tierCounts.fresher}`);
+  console.log(`  - Entry tier (2-3 yrs):     ${tierCounts.entry}`);
+  console.log(`  - Stretch tier (2-5 yrs):   ${tierCounts.stretch}`);
+  console.log(`Full descriptions:            ${fullDescCount}`);
+  console.log(`Minimal/placeholder cleared:  ${minimalDescCount}`);
+  console.log(`Generic careers links marked: ${genericLinkCount}`);
 
   if (dryRun) {
     console.log(
-      "\nDry run complete. No database changes were made. Re-run with --apply to execute cleanup and create unique indexes."
+      "\nDry run complete. No database changes were made. Re-run with --apply to update and create indexes."
     );
     return;
   }
@@ -359,7 +470,9 @@ async function run(): Promise<void> {
   }
 
   const idsToDelete = [
+    ...invalidUrlDeletions.map((x) => x.doc._id),
     ...nonItDeletions.map((x) => x.doc._id),
+    ...nonFresherDeletions.map((x) => x.doc._id),
     ...duplicateDeletions.map((x) => x.duplicate.doc._id),
   ];
 
@@ -370,21 +483,34 @@ async function run(): Promise<void> {
     const res = await Job.deleteMany({ _id: { $in: batch } });
     deletedCount += res.deletedCount ?? 0;
   }
-  console.log(`Deleted ${deletedCount} non-IT and duplicate job documents.`);
+  console.log(`Deleted ${deletedCount} invalid, non-IT, senior, and duplicate job documents.`);
 
   let updatedKept = 0;
-  for (let i = 0; i < keptItJobs.length; i += CHUNK) {
-    const batch = keptItJobs.slice(i, i + CHUNK);
+  for (let i = 0; i < keptJobs.length; i += CHUNK) {
+    const batch = keptJobs.slice(i, i + CHUNK);
     const ops = batch.map((item) => ({
       updateOne: {
         filter: { _id: item.doc._id },
         update: {
           $set: {
             category: item.itCategory,
-            ...(item.sourceCategory ? { sourceCategory: item.sourceCategory } : {}),
-            ...(item.experienceLevel ? { experienceLevel: item.experienceLevel } : {}),
+            sourceCategory: item.sourceCategory ?? null,
+            experienceTier: item.experienceTier,
+            minExperience: item.minExperience,
+            maxExperience: item.maxExperience,
+            fresherFriendly: item.fresherFriendly,
+            experienceLevel: item.experienceLevel ?? null,
+            description: item.rawDescription,
+            rawDescription: item.rawDescription,
+            descriptionQuality: item.descriptionQuality,
+            hasRealDescription: item.hasRealDescription,
+            structuredSummary: item.structuredSummary,
+            applyUrl: item.cleanedApplyUrl,
+            originalUrl: item.cleanedOriginalUrl,
+            applyLinkSpecific: item.applyLinkSpecific,
+            postedDate: item.postedDate,
             dedupeKey: item.dedupeKey,
-            normalizedApplyUrl: item.normalizedApplyUrl || item.doc.applyUrl,
+            normalizedApplyUrl: item.normalizedApplyUrl || item.cleanedApplyUrl,
           },
         },
       },
@@ -392,21 +518,16 @@ async function run(): Promise<void> {
     const res = await Job.bulkWrite(ops, { ordered: false });
     updatedKept += res.modifiedCount ?? 0;
   }
-  console.log(`Normalized ${keptItJobs.length} kept IT jobs (modified: ${updatedKept}).`);
+  console.log(`Normalized ${keptJobs.length} kept jobs (modified: ${updatedKept}).`);
 
-  console.log("Synchronizing unique and query indexes on Job collection...");
-  await Job.syncIndexes();
-  const indexes = await Job.collection.indexes();
-  console.log(
-    "Active indexes:",
-    indexes.map((idx) => `${idx.name} (${JSON.stringify(idx.key)}${idx.unique ? ", unique" : ""})`)
-  );
+  console.log("Synchronizing indexes across Job & Application collections...");
+  await Promise.all([Job.syncIndexes(), Application.syncIndexes()]);
   console.log("Cleanup and index creation complete.");
 }
 
 run()
   .catch((err) => {
-    console.error("Cleanup script failed:", err);
+    console.error("Cleanup script failed:", safeErrorName(err));
     process.exitCode = 1;
   })
   .finally(async () => {

@@ -6,11 +6,13 @@ import React, { Suspense, useEffect, useState } from "react";
 import { CheckCircle2, Lock, Mail, RefreshCw, User } from "lucide-react";
 import {
   AuthAlert,
+  AuthContextBanner,
   AuthInput,
   AuthSegmentedTabs,
   AuthSubmitButton,
+  useAuthFormError,
 } from "@/components/auth/AuthFormParts";
-import { ApiError, APP_NAME, authApi } from "@/lib/api";
+import { APP_NAME, authApi } from "@/lib/api";
 import {
   getSafeNextPath,
   validateConfirmPassword,
@@ -23,8 +25,9 @@ function SignupForm() {
   const router = useRouter();
   const searchParams = useSearchParams();
   const rawNext = searchParams.get("next");
+  const safeNext = getSafeNextPath(rawNext);
   const nextQuery = rawNext
-    ? `?next=${encodeURIComponent(getSafeNextPath(rawNext))}`
+    ? `?next=${encodeURIComponent(safeNext)}`
     : "";
 
   const [fullName, setFullName] = useState("");
@@ -37,11 +40,10 @@ function SignupForm() {
     password?: string;
     confirmPassword?: string;
   }>({});
-  const [formError, setFormError] = useState<string | null>(null);
+  const authError = useAuthFormError("signup");
   const [loading, setLoading] = useState(false);
 
   const [registeredEmail, setRegisteredEmail] = useState<string | null>(null);
-  const [needsVerification, setNeedsVerification] = useState(false);
   const [resending, setResending] = useState(false);
   const [resendFeedback, setResendFeedback] = useState<string | null>(null);
 
@@ -57,7 +59,7 @@ function SignupForm() {
       try {
         await authApi.me();
         if (!cancelled) {
-          router.replace("/jobs");
+          router.replace(safeNext);
           router.refresh();
         }
       } catch {
@@ -101,13 +103,12 @@ function SignupForm() {
       channel?.close();
       clearInterval(pollInterval);
     };
-  }, [registeredEmail, router]);
+  }, [registeredEmail, router, safeNext]);
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
-    setFormError(null);
+    authError.clear();
     setResendFeedback(null);
-    setNeedsVerification(false);
 
     const fullNameErr = validateFullName(fullName);
     const emailErr = validateEmail(email);
@@ -136,22 +137,13 @@ function SignupForm() {
       });
       setRegisteredEmail(res.email || email.trim());
     } catch (err) {
-      if (err instanceof ApiError) {
-        setFormError(err.message);
-        if (err.code === "EMAIL_NOT_VERIFIED") {
-          setNeedsVerification(true);
-        }
-        if (err.errors) {
-          setFieldErrors({
-            fullName: err.errors.fullName?.[0],
-            email: err.errors.email?.[0],
-            password: err.errors.password?.[0],
-            confirmPassword: err.errors.confirmPassword?.[0],
-          });
-        }
-      } else {
-        setFormError("Unable to create account right now. Please try again.");
-      }
+      const mapped = authError.report(err);
+      setFieldErrors({
+        fullName: mapped.fieldErrors.fullName,
+        email: mapped.fieldErrors.email,
+        password: mapped.fieldErrors.password,
+        confirmPassword: mapped.fieldErrors.confirmPassword,
+      });
     } finally {
       setLoading(false);
     }
@@ -162,17 +154,14 @@ function SignupForm() {
     if (!emailToSend) return;
     setResending(true);
     setResendFeedback(null);
-    setFormError(null);
+    authError.clear();
     try {
-      const res = await authApi.resendVerification(emailToSend);
-      setResendFeedback(res.message);
-      setNeedsVerification(false);
-    } catch (err) {
-      setFormError(
-        err instanceof ApiError
-          ? err.message
-          : "Unable to resend verification email."
+      await authApi.resendVerification(emailToSend);
+      setResendFeedback(
+        "If an unverified account matches this email, a new link is on its way.",
       );
+    } catch (err) {
+      authError.report(err, "resend");
     } finally {
       setResending(false);
     }
@@ -181,6 +170,9 @@ function SignupForm() {
   if (registeredEmail) {
     return (
       <div>
+        {rawNext ? (
+          <AuthContextBanner path={safeNext} purpose="signup" />
+        ) : null}
         <div className="mb-4 flex h-11 w-11 items-center justify-center rounded-xl bg-indigo-50 text-[#4F46E5]">
           <CheckCircle2 className="h-6 w-6" />
         </div>
@@ -196,38 +188,44 @@ function SignupForm() {
 
         <div className="mt-5">
           {resendFeedback ? (
-            <AuthAlert variant="success" message={resendFeedback} />
+            <AuthAlert
+              variant="success"
+              message={resendFeedback}
+              onDismiss={() => setResendFeedback(null)}
+            />
           ) : null}
-          {resendFeedback ? (
-        <AuthAlert variant="success" message={resendFeedback} />
-      ) : null}
-
-      {formError ? (
-        <AuthAlert
-          variant="error"
-          message={formError}
-          action={
-            needsVerification ? (
+          {authError.error ? (
+            <AuthAlert
+              variant="error"
+              message={authError.error.message}
+              onDismiss={authError.clear}
+              action={
+                authError.error.action === "resend-verification" ? (
               <button
                 type="button"
-                onClick={() => handleResend(email)}
-                disabled={resending}
-                className="font-semibold text-red-800 underline underline-offset-2 hover:text-red-950 disabled:opacity-60"
+                onClick={() => void handleResend(email)}
+                disabled={resending || authError.retrySeconds > 0}
+                className="font-semibold underline underline-offset-2 disabled:opacity-60"
               >
-                {resending
-                  ? "Sending verification email..."
-                  : "Resend verification email"}
+                {resending ? "Sending email..." : "Resend email"}
               </button>
-            ) : undefined
-          }
-        />
-      ) : null}
+                ) : authError.error.action === "login" ? (
+                  <Link
+                    href={`/login${nextQuery}`}
+                    className="font-semibold underline underline-offset-2"
+                  >
+                    Log in instead
+                  </Link>
+                ) : undefined
+              }
+            />
+          ) : null}
         </div>
 
         <button
           type="button"
           onClick={() => handleResend()}
-          disabled={resending}
+          disabled={resending || authError.retrySeconds > 0}
           className="mt-2 flex h-10 w-full items-center justify-center gap-2 rounded-lg border border-slate-200 bg-white px-4 text-[13.5px] font-semibold text-slate-700 transition-colors hover:bg-slate-50 disabled:opacity-60"
         >
           <RefreshCw className={`h-4 w-4 ${resending ? "animate-spin" : ""}`} />
@@ -238,7 +236,7 @@ function SignupForm() {
 
         <div className="mt-5 text-center">
           <Link
-            href="/login"
+            href={`/login${nextQuery}`}
             className="text-[12.5px] font-medium text-[#4F46E5] hover:text-[#4338CA]"
           >
             &larr; Back to Log In
@@ -250,6 +248,9 @@ function SignupForm() {
 
   return (
     <div>
+      {rawNext ? (
+        <AuthContextBanner path={safeNext} purpose="signup" />
+      ) : null}
       <AuthSegmentedTabs
         tabs={[
           { label: "Log In", href: `/login${nextQuery}`, active: false },
@@ -265,25 +266,35 @@ function SignupForm() {
       </p>
 
       {resendFeedback ? (
-        <AuthAlert variant="success" message={resendFeedback} />
+        <AuthAlert
+          variant="success"
+          message={resendFeedback}
+          onDismiss={() => setResendFeedback(null)}
+        />
       ) : null}
 
-      {formError ? (
+      {authError.error ? (
         <AuthAlert
           variant="error"
-          message={formError}
+          message={authError.error.message}
+          onDismiss={authError.clear}
           action={
-            needsVerification ? (
+            authError.error.action === "resend-verification" ? (
               <button
                 type="button"
-                onClick={() => handleResend(email)}
-                disabled={resending}
-                className="font-semibold text-red-800 underline underline-offset-2 hover:text-red-950 disabled:opacity-60"
+                onClick={() => void handleResend(email)}
+                disabled={resending || authError.retrySeconds > 0}
+                className="font-semibold underline underline-offset-2 disabled:opacity-60"
               >
-                {resending
-                  ? "Sending verification email..."
-                  : "Resend verification email"}
+                {resending ? "Sending email..." : "Resend email"}
               </button>
+            ) : authError.error.action === "login" ? (
+              <Link
+                href={`/login${nextQuery}`}
+                className="font-semibold underline underline-offset-2"
+              >
+                Log in instead
+              </Link>
             ) : undefined
           }
         />
@@ -362,7 +373,11 @@ function SignupForm() {
           icon={<Lock className="h-4 w-4" />}
         />
 
-        <AuthSubmitButton loading={loading} loadingText="Creating account...">
+        <AuthSubmitButton
+          loading={loading}
+          loadingText="Creating account..."
+          disabled={authError.retrySeconds > 0}
+        >
           Create {APP_NAME} Account
         </AuthSubmitButton>
       </form>

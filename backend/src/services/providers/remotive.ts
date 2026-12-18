@@ -70,21 +70,31 @@ export const remotiveProvider: JobProvider = {
         : [];
       const employmentType = formatRemotiveJobType(raw.job_type);
 
+      const salary = truncateString(raw.salary, 160);
+
       jobs.push({
         title,
-        company: truncateString(raw.company_name, 200),
-        description: cleanJobText(raw.description),
+        company: truncateString(raw.company_name, 200) ?? null,
+        description: cleanJobText(raw.description) ?? null,
         location: truncateString(raw.candidate_required_location, 240) ?? "Remote",
         workMode: "remote",
-        employmentType,
-        experienceLevel: inferExperienceLevel([title, employmentType]),
-        category: truncateString(raw.category, 160),
+        employmentType: employmentType ?? null,
+        experienceLevel: inferExperienceLevel([title, employmentType]) ?? null,
+        category: truncateString(raw.category, 160) ?? null,
         tags,
-        salary: truncateString(raw.salary, 160),
+        salary: salary ?? null,
         skills: normalizeSkills(tags),
+        fieldProvenance: {
+          workMode: "source",
+          employmentType: employmentType ? "source" : undefined,
+          experience: "estimated",
+          salary: salary ? "source" : undefined,
+          category: "estimated",
+        },
         source: "remotive",
         externalId,
         applyUrl: raw.url.trim(),
+        originalUrl: raw.url.trim(),
         publishedAt: parseSafeDate(raw.publication_date),
         isActive: true,
       });

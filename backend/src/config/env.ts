@@ -13,6 +13,7 @@ const envSchema = z.object({
   COOKIE_NAME: z.string().trim().min(1).default("jobhund_token"),
   COOKIE_SAME_SITE: z.enum(["lax", "strict", "none"]).default("lax"),
   FRONTEND_URL: z.url("FRONTEND_URL must be a valid URL").default("http://localhost:3000"),
+  PUBLIC_APP_URL: z.string().trim().optional().default(""),
   SMTP_HOST: z.string().trim().optional().default(""),
   SMTP_PORT: z.coerce.number().int().positive().default(587),
   SMTP_SECURE: z
@@ -25,6 +26,19 @@ const envSchema = z.object({
   SMTP_FROM: z.string().trim().min(1).default("JobHund <no-reply@jobhund.app>"),
   EMAIL_VERIFICATION_TTL_MINUTES: z.coerce.number().int().positive().default(1440),
   PASSWORD_RESET_TTL_MINUTES: z.coerce.number().int().positive().default(30),
+  AUTH_RATE_LIMIT_WINDOW_MS: z.coerce.number().int().min(1000).optional(),
+  AUTH_GENERAL_RATE_LIMIT_MAX: z.coerce.number().int().positive().optional(),
+  AUTH_STRICT_RATE_LIMIT_MAX: z.coerce.number().int().positive().optional(),
+  AUTH_LOGIN_RATE_LIMIT_MAX: z.coerce.number().int().positive().optional(),
+  OPENAI_API_KEY: z.string().trim().optional().default(""),
+  JOB_SKILL_LLM_MODEL: z.string().trim().min(1).default("gpt-4o-mini"),
+  JOB_SKILL_LLM_DAILY_LIMIT: z.coerce.number().int().min(0).max(1000).default(100),
+  JOB_SKILL_LLM_MAX_DESCRIPTION_CHARS: z.coerce
+    .number()
+    .int()
+    .min(1000)
+    .max(12000)
+    .default(8000),
   VAPID_PUBLIC_KEY: z.string().trim().optional().default(""),
   VAPID_PRIVATE_KEY: z.string().trim().optional().default(""),
   VAPID_SUBJECT: z.string().trim().min(1).default("mailto:admin@jobhund.app"),
@@ -49,6 +63,12 @@ const envSchema = z.object({
     .optional()
     .default("true")
     .transform((v) => v.toLowerCase() === "true"),
+  LINK_CHECK_DAILY_LIMIT: z.coerce.number().int().min(1).max(2000).default(150),
+  ENABLE_SCHEDULED_JOBS: z
+    .string()
+    .optional()
+    .default("false")
+    .transform((v) => v.toLowerCase() === "true"),
 });
 
 const parsed = envSchema.safeParse(process.env);
@@ -60,6 +80,7 @@ if (!parsed.success) {
 
 export const env = parsed.data;
 export const isProduction = env.NODE_ENV === "production";
+export const publicAppUrl = (env.PUBLIC_APP_URL || env.FRONTEND_URL).replace(/\/+$/, "");
 export const isWebPushConfigured = Boolean(
   env.VAPID_PUBLIC_KEY && env.VAPID_PRIVATE_KEY && env.VAPID_SUBJECT
 );

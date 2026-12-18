@@ -1,6 +1,7 @@
 import mongoose from "mongoose";
 import { connectDatabase } from "../config/db.js";
 import { runJobSync } from "../services/jobSyncService.js";
+import { safeErrorName } from "../utils/safeErrorName.js";
 
 async function main(): Promise<void> {
   await connectDatabase();
@@ -22,7 +23,7 @@ async function main(): Promise<void> {
 
 main()
   .catch((err) => {
-    console.error("[sync:jobs] Failed:", err);
+    console.error("[sync:jobs] Failed:", safeErrorName(err));
     process.exitCode = 1;
   })
   .finally(async () => {

@@ -10,8 +10,9 @@ import {
   AuthInput,
   AuthSegmentedTabs,
   AuthSubmitButton,
+  useAuthFormError,
 } from "@/components/auth/AuthFormParts";
-import { ApiError, APP_NAME, authApi } from "@/lib/api";
+import { APP_NAME, authApi } from "@/lib/api";
 import {
   getSafeNextPath,
   validateEmail,
@@ -31,8 +32,7 @@ function LoginForm() {
     email?: string;
     password?: string;
   }>({});
-  const [formError, setFormError] = useState<string | null>(null);
-  const [needsVerification, setNeedsVerification] = useState(false);
+  const authError = useAuthFormError("login");
   const [resending, setResending] = useState(false);
   const [resendMessage, setResendMessage] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
@@ -41,9 +41,8 @@ function LoginForm() {
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
-    setFormError(null);
+    authError.clear();
     setResendMessage(null);
-    setNeedsVerification(false);
 
     const emailErr = validateEmail(email);
     const passwordErr = validatePassword(password);
@@ -60,20 +59,11 @@ function LoginForm() {
       router.replace(safeNext);
       router.refresh();
     } catch (err) {
-      if (err instanceof ApiError) {
-        setFormError(err.message);
-        if (err.errors) {
-          setFieldErrors({
-            email: err.errors.email?.[0],
-            password: err.errors.password?.[0],
-          });
-        }
-        if (err.code === "EMAIL_NOT_VERIFIED") {
-          setNeedsVerification(true);
-        }
-      } else {
-        setFormError("Unable to log in right now. Please try again.");
-      }
+      const mapped = authError.report(err);
+      setFieldErrors({
+        email: mapped.fieldErrors.email,
+        password: mapped.fieldErrors.password,
+      });
     } finally {
       setLoading(false);
     }
@@ -88,17 +78,14 @@ function LoginForm() {
 
     setResending(true);
     setResendMessage(null);
+    authError.clear();
     try {
-      const res = await authApi.resendVerification(email.trim());
-      setResendMessage(res.message);
-      setFormError(null);
-      setNeedsVerification(false);
-    } catch (err) {
-      setFormError(
-        err instanceof ApiError
-          ? err.message
-          : "Unable to resend verification email."
+      await authApi.resendVerification(email.trim());
+      setResendMessage(
+        "If an unverified account matches this email, a new link is on its way.",
       );
+    } catch (err) {
+      authError.report(err, "resend");
     } finally {
       setResending(false);
     }
@@ -130,22 +117,27 @@ function LoginForm() {
       ) : null}
 
       {resendMessage ? (
-        <AuthAlert variant="success" message={resendMessage} />
+        <AuthAlert
+          variant="success"
+          message={resendMessage}
+          onDismiss={() => setResendMessage(null)}
+        />
       ) : null}
 
-      {formError ? (
+      {authError.error ? (
         <AuthAlert
           variant="error"
-          message={formError}
+          message={authError.error.message}
+          onDismiss={authError.clear}
           action={
-            needsVerification ? (
+            authError.error.action === "resend-verification" ? (
               <button
                 type="button"
                 onClick={handleResendVerification}
-                disabled={resending}
-                className="font-semibold text-red-800 underline underline-offset-2 hover:text-red-950 disabled:opacity-60"
+                disabled={resending || authError.retrySeconds > 0}
+                className="font-semibold underline underline-offset-2 disabled:opacity-60"
               >
-                {resending ? "Sending verification email..." : "Resend verification email"}
+                {resending ? "Sending email..." : "Resend email"}
               </button>
             ) : undefined
           }
@@ -189,7 +181,7 @@ function LoginForm() {
           icon={<Lock className="h-4 w-4" />}
           rightLabel={
             <Link
-              href="/forgot-password"
+              href={`/forgot-password${nextQuery}`}
               className="text-[12px] font-medium text-[#4F46E5] hover:text-[#4338CA]"
             >
               Forgot password?
@@ -197,7 +189,11 @@ function LoginForm() {
           }
         />
 
-        <AuthSubmitButton loading={loading} loadingText="Logging in...">
+        <AuthSubmitButton
+          loading={loading}
+          loadingText="Logging in..."
+          disabled={authError.retrySeconds > 0}
+        >
           Log In to {APP_NAME}
         </AuthSubmitButton>
       </form>

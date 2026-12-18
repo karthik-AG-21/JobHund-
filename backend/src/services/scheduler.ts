@@ -1,66 +1,108 @@
+import cron, { type ScheduledTask } from "node-cron";
 import { env } from "../config/env.js";
+import { safeErrorName } from "../utils/safeErrorName.js";
 import { runJobSync } from "./jobSyncService.js";
+import { runLinkCheckerBatch } from "./linkCheckerService.js";
+import {
+  generateApplicationReminders,
+  sendScheduledDigests,
+} from "./userNotificationService.js";
 
-const IST_OFFSET_MS = 5.5 * 60 * 60 * 1000;
-const DAY_MS = 24 * 60 * 60 * 1000;
-
-let activeTimer: NodeJS.Timeout | null = null;
-
-/**
- * Computes milliseconds until the next 06:00:00 IST (00:30:00 UTC).
- */
-export function getMsUntilNextSixAmIst(now = new Date()): number {
-  const istNowMs = now.getTime() + IST_OFFSET_MS;
-  const istNow = new Date(istNowMs);
-
-  const targetIstMs = Date.UTC(
-    istNow.getUTCFullYear(),
-    istNow.getUTCMonth(),
-    istNow.getUTCDate(),
-    6,
-    0,
-    0,
-    0
-  );
-
-  let delay = targetIstMs - istNowMs;
-  if (delay <= 0) {
-    delay += DAY_MS;
-  }
-  return delay;
-}
-
-function scheduleNextRun(): void {
-  const delayMs = getMsUntilNextSixAmIst();
-  const nextRunIso = new Date(Date.now() + delayMs).toISOString();
-  console.info(`[scheduler] Next in-process daily job sync scheduled for ${nextRunIso} (6:00 AM IST).`);
-
-  activeTimer = setTimeout(async () => {
-    try {
-      await runJobSync({ trigger: "scheduler" });
-    } catch (err) {
-      console.error("[scheduler] Scheduled job sync failed:", err);
-    } finally {
-      scheduleNextRun();
-    }
-  }, delayMs);
-
-  activeTimer.unref();
-}
+const scheduledTasks: ScheduledTask[] = [];
 
 export function startDailySyncScheduler(): void {
-  if (!env.ENABLE_IN_PROCESS_CRON) {
+  const enabled = env.ENABLE_IN_PROCESS_CRON || env.ENABLE_SCHEDULED_JOBS;
+  if (!enabled) {
     return;
   }
-  if (activeTimer) {
+  if (scheduledTasks.length > 0) {
     return;
   }
-  scheduleNextRun();
+
+  // 1. Daily job aggregation at 6:00 AM IST (00:30 UTC)
+  scheduledTasks.push(
+    cron.schedule(
+      "30 0 * * *",
+      async () => {
+        try {
+          await runJobSync({ trigger: "scheduler" });
+        } catch (err) {
+          console.error("[scheduler] Daily job sync failed:", safeErrorName(err));
+        }
+      },
+      { timezone: "UTC" }
+    )
+  );
+
+  // 2. Daily email digests & application reminders at 7:30 AM IST (02:00 UTC)
+  scheduledTasks.push(
+    cron.schedule(
+      "0 2 * * *",
+      async () => {
+        try {
+          const digest = await sendScheduledDigests("daily");
+          const reminders = await generateApplicationReminders();
+          console.info(
+            `[scheduler] Daily digests (sent=${digest.emailsSent}, failed=${digest.emailsFailed}) & reminders (click=${reminders.applyClickedReminders}, followup=${reminders.followUpReminders}) complete.`
+          );
+        } catch (err) {
+          console.error(
+            "[scheduler] Daily digest/reminder job failed:",
+            safeErrorName(err),
+          );
+        }
+      },
+      { timezone: "UTC" }
+    )
+  );
+
+  // 3. Weekly email digests on Mondays at 7:30 AM IST (02:00 UTC)
+  scheduledTasks.push(
+    cron.schedule(
+      "0 2 * * 1",
+      async () => {
+        try {
+          const digest = await sendScheduledDigests("weekly");
+          console.info(
+            `[scheduler] Weekly digests complete (sent=${digest.emailsSent}, failed=${digest.emailsFailed}).`
+          );
+        } catch (err) {
+          console.error("[scheduler] Weekly digest job failed:", safeErrorName(err));
+        }
+      },
+      { timezone: "UTC" }
+    )
+  );
+
+  // 4. Active job link validation every 3 days at 8:30 AM IST (03:00 UTC)
+  scheduledTasks.push(
+    cron.schedule(
+      "0 3 */3 * *",
+      async () => {
+        try {
+          await runLinkCheckerBatch({
+            onlyStale: true,
+            limit: env.LINK_CHECK_DAILY_LIMIT,
+          });
+        } catch (err) {
+          console.error(
+            "[scheduler] Scheduled link checker failed:",
+            safeErrorName(err),
+          );
+        }
+      },
+      { timezone: "UTC" }
+    )
+  );
+
+  console.info(
+    "[scheduler] Started node-cron tasks (6:00 AM IST sync, daily/weekly digests, reminders, 3-day link checker)."
+  );
 }
 
 export function stopDailySyncScheduler(): void {
-  if (activeTimer) {
-    clearTimeout(activeTimer);
-    activeTimer = null;
+  while (scheduledTasks.length > 0) {
+    const task = scheduledTasks.pop();
+    task?.stop();
   }
 }

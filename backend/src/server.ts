@@ -2,6 +2,7 @@ import { connectDatabase } from "./config/db.js";
 import { env } from "./config/env.js";
 import { createApp } from "./app.js";
 import { startDailySyncScheduler } from "./services/scheduler.js";
+import { safeErrorName } from "./utils/safeErrorName.js";
 
 async function start(): Promise<void> {
   await connectDatabase();
@@ -14,6 +15,6 @@ async function start(): Promise<void> {
 }
 
 start().catch((err) => {
-  console.error("Failed to start backend server:", err);
+  console.error("Failed to start backend server:", safeErrorName(err));
   process.exit(1);
 });

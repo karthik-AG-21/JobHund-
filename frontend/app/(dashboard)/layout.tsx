@@ -14,7 +14,7 @@ async function AuthenticatedDashboardShell({
   }
 
   return (
-    <div className="min-h-screen flex flex-col bg-[#F8F9FC]">
+    <div className="min-h-screen flex flex-col bg-[#F8F9FC] text-slate-900 transition-colors dark:bg-slate-950 dark:text-slate-100">
       <AppNavbar user={user} />
       <main className="mx-auto w-full max-w-6xl flex-1 px-4 py-8 sm:px-6">
         {children}

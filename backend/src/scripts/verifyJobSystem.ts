@@ -18,6 +18,7 @@ import type { JobProvider } from "../services/providers/types.js";
 import { createApp } from "../app.js";
 import { signAuthJwt } from "../utils/tokens.js";
 import { env } from "../config/env.js";
+import { safeErrorName } from "../utils/safeErrorName.js";
 
 async function runTests() {
   console.log("1. Connecting to MongoDB...");
@@ -88,9 +89,9 @@ async function runTests() {
     async fetchJobs() {
       return [
         {
-          title: "QA Automation Engineer",
+          title: "Junior QA Automation Engineer (0-2 Yrs)",
           company: "JobHund QA",
-          description: "Temporary verification job",
+          description: "Temporary verification job for freshers",
           location: "Remote",
           workMode: "remote",
           employmentType: "Full-time",
@@ -107,9 +108,9 @@ async function runTests() {
   };
 
   // Spy on push delivery without modifying production broadcast logic
-  const sentPayloads: string[] = [];
+  const sentPayloads: Array<{ endpoint: string; payload: string }> = [];
   const mockSendNotification = (async (sub, payload) => {
-    sentPayloads.push(String(payload));
+    sentPayloads.push({ endpoint: sub.endpoint, payload: String(payload) });
     if (sub.endpoint.includes("expired-endpoint")) {
       const err = new Error("Gone") as Error & { statusCode: number };
       err.statusCode = 410;
@@ -120,6 +121,7 @@ async function runTests() {
 
   // Clean any leftover dummy test subscriptions from aborted previous runs
   await PushSubscription.deleteMany({ endpoint: { $regex: /^https:\/\/push\.example\.test\// } });
+  const existingActiveSubs = await PushSubscription.countDocuments({ isActive: true });
 
   const dummyUserId = new mongoose.Types.ObjectId();
   await PushSubscription.create([
@@ -146,8 +148,16 @@ async function runTests() {
     assert.equal(partialRun.status, "partial", `Expected partial status, got ${partialRun.status}`);
     assert.equal(partialRun.totals.inserted, 1, "Expected 1 new job inserted");
     assert.equal(partialRun.notificationSent, true, "Expected push notification to be sent");
-    assert.equal(sentPayloads.length, 2, "Expected 2 push attempts (1 valid, 1 expired)");
-    const parsedPush = JSON.parse(sentPayloads[0]);
+    assert.equal(
+      sentPayloads.length,
+      existingActiveSubs + 2,
+      `Expected ${existingActiveSubs + 2} push attempts (existing ${existingActiveSubs} + 2 test)`
+    );
+    const dummyPayloads = sentPayloads.filter((p) =>
+      p.endpoint.startsWith("https://push.example.test/")
+    );
+    assert.equal(dummyPayloads.length, 2, "Expected 2 dummy test push attempts");
+    const parsedPush = JSON.parse(dummyPayloads[0].payload);
     assert.ok(parsedPush.title.includes("New Jobs Available"), "Unexpected push title");
     assert.ok(parsedPush.body.includes("1 new job"), "Unexpected push body");
 
@@ -202,17 +212,18 @@ async function runTests() {
     });
     assert.equal(authJobs.status, 200, "Authenticated /api/jobs should return 200");
     const authJobsJson = (await authJobs.json()) as {
-      jobs: Array<{ id: string; category: string }>;
+      jobs: Array<{ id: string; category: string; fresherFriendly: boolean }>;
       pagination: { limit: number; total: number };
       facets: {
         categories: Array<{ name: string; count: number }>;
         locations: string[];
         employmentTypes: string[];
-        experienceLevels: string[];
+        experienceOptions: Array<{ value: string; label: string; count: number }>;
       };
     };
     assert.equal(authJobsJson.jobs.length, 5, "Expected 5 jobs on page 1");
-    assert.ok(authJobsJson.pagination.total > 100, "Expected centralized IT jobs in DB");
+    assert.ok(authJobsJson.pagination.total > 20, "Expected centralized fresher IT jobs in DB");
+    assert.ok(authJobsJson.jobs.every((j) => j.fresherFriendly === true), "All returned jobs must be fresherFriendly");
     assert.ok(authJobsJson.facets.categories.length > 0, "Expected IT category facets with counts");
     assert.ok(
       authJobsJson.facets.categories.every((c) => c.count > 0),
@@ -220,7 +231,7 @@ async function runTests() {
     );
     assert.ok(authJobsJson.facets.locations.length > 0, "Expected location facets from IT jobs");
     assert.ok(authJobsJson.facets.employmentTypes.length > 0, "Expected employmentType facets from IT jobs");
-    assert.ok(authJobsJson.facets.experienceLevels.length > 0, "Expected experienceLevel facets from IT jobs");
+    assert.ok(authJobsJson.facets.experienceOptions.length > 0, "Expected experience options from IT jobs");
 
     const jobDetailRes = await fetch(`${baseUrl}/api/jobs/${authJobsJson.jobs[0].id}`, {
       headers: { cookie: userCookie },
@@ -275,7 +286,7 @@ async function runTests() {
 
 runTests()
   .catch((err) => {
-    console.error("VERIFICATION FAILED:", err);
+    console.error("VERIFICATION FAILED:", safeErrorName(err));
     process.exitCode = 1;
   })
   .finally(async () => {

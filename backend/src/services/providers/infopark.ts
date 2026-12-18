@@ -127,10 +127,6 @@ export const infoparkProvider: JobProvider = {
         cleanJobText(item.companyBlurb);
 
       const location = truncateString(item.location ?? item.address, 240);
-      const workMode = inferWorkMode([
-        typeof item.workMode === "string" ? item.workMode : undefined,
-        location,
-      ]);
 
       const rawTags = Array.isArray(item.tags)
         ? item.tags.filter((t): t is string => typeof t === "string" && t.trim().length > 0)
@@ -145,28 +141,49 @@ export const infoparkProvider: JobProvider = {
         160
       );
 
+      const experienceText = [
+        typeof item.experience === "string" ? item.experience : "",
+        typeof item.experienceRange === "string" ? item.experienceRange : "",
+        typeof item.experienceYears === "string" ? item.experienceYears : "",
+      ]
+        .filter(Boolean)
+        .join(" ")
+        .trim();
+
       const experienceLevel = inferExperienceLevel([
-        typeof item.experience === "string" ? item.experience : undefined,
-        typeof item.experienceRange === "string" ? item.experienceRange : undefined,
-        typeof item.experienceYears === "string" ? item.experienceYears : undefined,
+        experienceText,
         title,
       ]);
 
+      const rawWorkMode = typeof item.workMode === "string" ? item.workMode.trim() : "";
+      const workMode = inferWorkMode([rawWorkMode, location]);
+      const rawEmpType = truncateString(item.employmentType ?? item.workStatus, 120);
+      const rawSalary = truncateString(item.salaryRange, 160);
+
       jobs.push({
         title,
-        company: truncateString(item.company, 200),
-        description,
-        location,
+        company: truncateString(item.company, 200) ?? null,
+        description: description ?? null,
+        location: location ?? null,
         workMode,
-        employmentType: truncateString(item.employmentType ?? item.workStatus, 120),
-        experienceLevel,
-        category,
+        employmentType: rawEmpType ?? null,
+        experienceLevel: experienceLevel ?? null,
+        experienceText: experienceText || null,
+        category: category ?? null,
         tags: rawTags,
-        salary: truncateString(item.salaryRange, 160),
+        salary: rawSalary ?? null,
         skills,
+        fieldProvenance: {
+          workMode: rawWorkMode ? "source" : workMode !== "unknown" ? "estimated" : undefined,
+          employmentType: rawEmpType ? "source" : undefined,
+          experience: experienceText ? "source" : "estimated",
+          salary: rawSalary ? "source" : undefined,
+          category: "estimated",
+        },
         source: "infopark",
         externalId,
         applyUrl: candidateUrl.trim(),
+        originalUrl: candidateUrl.trim(),
         publishedAt: parseSafeDate(item.postedDate),
         isActive: !isDeadlineExpired(item.applyDeadline),
       });

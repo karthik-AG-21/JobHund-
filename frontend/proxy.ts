@@ -6,7 +6,13 @@ const BACKEND_URL =
   process.env.NEXT_PUBLIC_API_URL ||
   "http://localhost:5000";
 
-const PROTECTED_PREFIXES = ["/jobs", "/profile", "/tracker"];
+const PROTECTED_PREFIXES = [
+  "/jobs",
+  "/profile",
+  "/tracker",
+  "/notifications",
+  "/admin",
+];
 const AUTH_PATHS = [
   "/login",
   "/signup",
@@ -85,6 +91,8 @@ export const config = {
     "/jobs/:path*",
     "/profile/:path*",
     "/tracker/:path*",
+    "/notifications/:path*",
+    "/admin/:path*",
     "/login",
     "/signup",
     "/forgot-password",

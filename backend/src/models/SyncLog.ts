@@ -1,7 +1,7 @@
 import mongoose, { type Document, type Model, Schema, type Types } from "mongoose";
 import { JOB_SOURCES, type JobSource } from "./Job.js";
 
-export type SyncTrigger = "cron" | "manual" | "scheduler" | "cli";
+export type SyncTrigger = "cron" | "manual" | "scheduler" | "cli" | "simulate";
 export type SyncRunStatus = "running" | "success" | "partial" | "failed";
 export type ProviderRunStatus = "success" | "failed" | "skipped";
 
@@ -37,6 +37,22 @@ export interface ISyncLog extends Document {
     failed: number;
     removedExpired: number;
   };
+  userNotificationResult?: {
+    usersMatched: number;
+    notificationsCreated: number;
+    emailsQueued: number;
+    emailsSent: number;
+    emailsFailed: number;
+    duplicatesSkipped: number;
+  };
+  linkCheckResult?: {
+    checked: number;
+    ok: number;
+    blocked: number;
+    broken: number;
+    expired: number;
+    redirected: number;
+  };
   createdAt: Date;
   updatedAt: Date;
 }
@@ -59,7 +75,7 @@ const syncLogSchema = new Schema<ISyncLog>(
   {
     trigger: {
       type: String,
-      enum: ["cron", "manual", "scheduler", "cli"],
+      enum: ["cron", "manual", "scheduler", "cli", "simulate"],
       required: true,
     },
     triggeredByUserId: {
@@ -107,6 +123,22 @@ const syncLogSchema = new Schema<ISyncLog>(
       sent: { type: Number, default: 0 },
       failed: { type: Number, default: 0 },
       removedExpired: { type: Number, default: 0 },
+    },
+    userNotificationResult: {
+      usersMatched: { type: Number, default: 0 },
+      notificationsCreated: { type: Number, default: 0 },
+      emailsQueued: { type: Number, default: 0 },
+      emailsSent: { type: Number, default: 0 },
+      emailsFailed: { type: Number, default: 0 },
+      duplicatesSkipped: { type: Number, default: 0 },
+    },
+    linkCheckResult: {
+      checked: { type: Number, default: 0 },
+      ok: { type: Number, default: 0 },
+      blocked: { type: Number, default: 0 },
+      broken: { type: Number, default: 0 },
+      expired: { type: Number, default: 0 },
+      redirected: { type: Number, default: 0 },
     },
   },
   {
@@ -167,7 +199,7 @@ const syncLockSchema = new Schema<ISyncLock>(
     _id: { type: String, required: true },
     lockedUntil: { type: Date, required: true },
     runId: { type: String, required: true },
-    trigger: { type: String, enum: ["cron", "manual", "scheduler", "cli"], required: true },
+    trigger: { type: String, enum: ["cron", "manual", "scheduler", "cli", "simulate"], required: true },
     acquiredAt: { type: Date, required: true },
   },
   { versionKey: false }

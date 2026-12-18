@@ -53,16 +53,6 @@ export function NotificationControls({
       setVapidPublicKey(statusRes.vapidPublicKey);
       setSubscriptionCount(statusRes.subscriptionCount);
       setSubscribed(Boolean(localSub) && statusRes.subscribed);
-    } catch (err) {
-      setSupported(browserSupported);
-      setPermission(getBrowserPermissionState());
-      setFeedback({
-        type: "error",
-        text:
-          err instanceof ApiError
-            ? err.message
-            : "Unable to check notification status.",
-      });
     } finally {
       setLoading(false);
     }

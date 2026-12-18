@@ -4,7 +4,9 @@ import { env } from "../config/env.js";
 import { AuthToken, type AuthTokenType } from "../models/AuthToken.js";
 import { toSafeUser, User } from "../models/User.js";
 import { sendPasswordResetEmail, sendVerificationEmail } from "../services/mailer.js";
+import { canonicalSkill } from "../services/skillNormalization.js";
 import { AppError } from "../utils/AppError.js";
+import { safeErrorName } from "../utils/safeErrorName.js";
 import {
   generateOpaqueToken,
   getAuthCookieOptions,
@@ -52,7 +54,7 @@ async function consumeSingleUseToken(rawToken: string, type: AuthTokenType) {
       expiresAt: { $gt: now },
     },
     { $set: { usedAt: now } },
-    { new: true }
+    { returnDocument: "after" }
   );
 
   if (consumed) {
@@ -110,26 +112,28 @@ export async function register(req: Request, res: Response): Promise<void> {
     isVerified: false,
   });
 
-  try {
-    const rawToken = await issueSingleUseToken(
+  const rawToken = await issueSingleUseToken(
       user._id.toString(),
       "email_verification",
       env.EMAIL_VERIFICATION_TTL_MINUTES
-    );
-    const verifyUrl = `${env.FRONTEND_URL}/verify-email?token=${encodeURIComponent(rawToken)}&email=${encodeURIComponent(user.email)}`;
+  );
+  const verifyUrl = `${env.FRONTEND_URL}/verify-email?token=${encodeURIComponent(rawToken)}&email=${encodeURIComponent(user.email)}`;
+  try {
     await sendVerificationEmail({
       to: user.email,
       fullName: user.fullName,
       verifyUrl,
     });
   } catch (err) {
+    console.error(
+      "[auth] Verification email delivery failed:",
+      safeErrorName(err),
+    );
     // Clean up uncommitted registration if sending verification email failed
     await AuthToken.deleteMany({ userId: user._id });
     await User.deleteOne({ _id: user._id });
     throw new AppError(
-      err instanceof Error
-        ? `Unable to send verification email: ${err.message}`
-        : "Unable to send verification email",
+      "Unable to send the verification email. Please try again later.",
       500,
       { code: "EMAIL_SEND_FAILED" }
     );
@@ -154,7 +158,7 @@ export async function verifyEmail(req: Request, res: Response): Promise<void> {
         verifiedAt: new Date(),
       },
     },
-    { new: true }
+    { returnDocument: "after" }
   );
 
   if (!user) {
@@ -183,23 +187,30 @@ export async function resendVerification(req: Request, res: Response): Promise<v
   const user = await User.findOne({ email });
 
   if (user && !user.isVerified) {
-    const rawToken = await issueSingleUseToken(
-      user._id.toString(),
-      "email_verification",
-      env.EMAIL_VERIFICATION_TTL_MINUTES
-    );
-    const verifyUrl = `${env.FRONTEND_URL}/verify-email?token=${encodeURIComponent(rawToken)}&email=${encodeURIComponent(user.email)}`;
-    await sendVerificationEmail({
-      to: user.email,
-      fullName: user.fullName,
-      verifyUrl,
-    });
+    try {
+      const rawToken = await issueSingleUseToken(
+        user._id.toString(),
+        "email_verification",
+        env.EMAIL_VERIFICATION_TTL_MINUTES
+      );
+      const verifyUrl = `${env.FRONTEND_URL}/verify-email?token=${encodeURIComponent(rawToken)}&email=${encodeURIComponent(user.email)}`;
+      await sendVerificationEmail({
+        to: user.email,
+        fullName: user.fullName,
+        verifyUrl,
+      });
+    } catch (err) {
+      console.error(
+        "[auth] Verification resend failed:",
+        safeErrorName(err),
+      );
+    }
   }
 
   res.status(200).json({
     success: true,
     message:
-      "If an unverified account exists for this email, a new verification link has been sent.",
+      "If an unverified account exists, a verification email has been requested.",
   });
 }
 
@@ -252,29 +263,67 @@ export async function me(req: Request, res: Response): Promise<void> {
   });
 }
 
+export async function updateProfile(req: Request, res: Response): Promise<void> {
+  const { fullName, skills } = req.body as {
+    fullName?: string;
+    skills?: string[];
+  };
+
+  const updateSet: Record<string, unknown> = { ...req.body };
+  if (fullName !== undefined) {
+    updateSet.fullName = fullName;
+  }
+  if (skills !== undefined) {
+    updateSet.skills = skills.map(canonicalSkill);
+  }
+
+  const user = await User.findByIdAndUpdate(
+    req.user!.id,
+    { $set: updateSet },
+    { returnDocument: "after",runValidators:true }
+  );
+
+  if (!user) {
+    throw new AppError("User not found", 404, { code: "USER_NOT_FOUND" });
+  }
+
+  res.status(200).json({
+    success: true,
+    message: "Profile updated.",
+    user: toSafeUser(user),
+  });
+}
+
 export async function forgotPassword(req: Request, res: Response): Promise<void> {
   const { email } = req.body as { email: string };
   const user = await User.findOne({ email });
 
   if (user) {
-    const rawToken = await issueSingleUseToken(
-      user._id.toString(),
-      "password_reset",
-      env.PASSWORD_RESET_TTL_MINUTES
-    );
-    const resetUrl = `${env.FRONTEND_URL}/reset-password?token=${encodeURIComponent(rawToken)}`;
-    await sendPasswordResetEmail({
-      to: user.email,
-      fullName: user.fullName,
-      resetUrl,
-    });
+    try {
+      const rawToken = await issueSingleUseToken(
+        user._id.toString(),
+        "password_reset",
+        env.PASSWORD_RESET_TTL_MINUTES
+      );
+      const resetUrl = `${env.FRONTEND_URL}/reset-password?token=${encodeURIComponent(rawToken)}`;
+      await sendPasswordResetEmail({
+        to: user.email,
+        fullName: user.fullName,
+        resetUrl,
+      });
+    } catch (err) {
+      console.error(
+        "[auth] Password reset email request failed:",
+        safeErrorName(err),
+      );
+    }
   }
 
   // Never reveal whether the email address is registered
   res.status(200).json({
     success: true,
     message:
-      "If an account with that email exists, we sent a password reset link.",
+      "If an account exists, a password reset email has been requested.",
   });
 }
 
@@ -291,7 +340,7 @@ export async function resetPassword(req: Request, res: Response): Promise<void> 
       $set: { passwordHash },
       $inc: { tokenVersion: 1 },
     },
-    { new: true }
+    { returnDocument: "after" }
   );
 
   if (!user) {
