@@ -1,30 +1,72 @@
-import nodemailer, { type Transporter } from "nodemailer";
-import { env, isProduction } from "../config/env.js";
+import { env } from "../config/env.js";
 
-let cachedTransporter: Transporter | null = null;
+const BREVO_EMAIL_ENDPOINT = "https://api.brevo.com/v3/smtp/email";
+const BREVO_TIMEOUT_MS = 10_000;
 
-async function getTransporter(): Promise<Transporter> {
-  if (cachedTransporter) {
-    return cachedTransporter;
+// Callers log only error.name. Never include provider bodies, request data or raw causes.
+class BrevoDeliveryError extends Error {
+  constructor(kind: "Configuration" | "Timeout" | "Network" | "HTTP", status?: number) {
+    super(status === undefined
+      ? "Brevo email delivery failed: " + kind
+      : "Brevo email request failed with status " + status);
+    this.name = "Brevo" + kind + (status ?? "") + "Error";
+  }
+}
+
+interface BrevoEmail {
+  to: string;
+  toName?: string;
+  subject: string;
+  text: string;
+  html: string;
+}
+
+export async function sendBrevoEmail(email: BrevoEmail): Promise<void> {
+  if (!env.BREVO_API_KEY || !env.BREVO_SENDER_EMAIL) {
+    throw new BrevoDeliveryError("Configuration");
   }
 
-  if (!env.SMTP_HOST || !env.SMTP_USER || !env.SMTP_PASS) {
-    const environment = isProduction ? "production" : "development";
-    throw new Error(
-      `SMTP configuration missing in ${environment}. Set SMTP_HOST, SMTP_PORT, SMTP_USER, and SMTP_PASS.`,
-    );
+  const signal = AbortSignal.timeout(BREVO_TIMEOUT_MS);
+  let response: Response;
+  try {
+    response = await fetch(BREVO_EMAIL_ENDPOINT, {
+      method: "POST",
+      headers: {
+        accept: "application/json",
+        "api-key": env.BREVO_API_KEY,
+        "content-type": "application/json",
+      },
+      body: JSON.stringify({
+        sender: {
+          email: env.BREVO_SENDER_EMAIL,
+          name: env.BREVO_SENDER_NAME,
+        },
+        to: [
+          {
+            email: email.to,
+            ...(email.toName ? { name: email.toName } : {}),
+          },
+        ],
+        subject: email.subject,
+        textContent: email.text,
+        htmlContent: email.html,
+      }),
+      redirect: "error",
+      signal,
+    });
+  } catch (error) {
+    const timedOut = signal.aborted || (error instanceof Error && error.name === "TimeoutError");
+    throw new BrevoDeliveryError(timedOut ? "Timeout" : "Network");
   }
 
-  cachedTransporter = nodemailer.createTransport({
-    host: env.SMTP_HOST,
-    port: env.SMTP_PORT,
-    secure: env.SMTP_SECURE,
-    auth: {
-      user: env.SMTP_USER,
-      pass: env.SMTP_PASS,
-    },
-  });
-  return cachedTransporter;
+  // Delivery is decided by the HTTP status. Do not parse or log the response body.
+  if (response.body) {
+    void response.body.cancel().catch(() => {
+      // Failure to release the stream must not cause a duplicate send.
+      console.warn("[mail] Brevo response stream cleanup failed.");
+    });
+  }
+  if (!response.ok) throw new BrevoDeliveryError("HTTP", response.status);
 }
 
 function escapeHtml(value: string): string {
@@ -74,10 +116,9 @@ export async function sendVerificationEmail(params: {
   fullName: string;
   verifyUrl: string;
 }): Promise<void> {
-  const transporter = await getTransporter();
-  await transporter.sendMail({
-    from: env.SMTP_FROM,
+  await sendBrevoEmail({
     to: params.to,
+    toName: params.fullName,
     subject: `Verify your ${env.APP_NAME} email address`,
     text: `Hi ${params.fullName},\n\nWelcome to ${env.APP_NAME}! Please verify your email address by opening the link below:\n${params.verifyUrl}\n\nThis link expires in ${env.EMAIL_VERIFICATION_TTL_MINUTES} minutes and can only be used once.\n`,
     html: buildEmailHtml({
@@ -89,7 +130,6 @@ export async function sendVerificationEmail(params: {
       expiryNote: `This link expires in ${Math.round(env.EMAIL_VERIFICATION_TTL_MINUTES / 60)} hours and can only be used once.`,
     }),
   });
-
 }
 
 export async function sendPasswordResetEmail(params: {
@@ -97,10 +137,9 @@ export async function sendPasswordResetEmail(params: {
   fullName: string;
   resetUrl: string;
 }): Promise<void> {
-  const transporter = await getTransporter();
-  await transporter.sendMail({
-    from: env.SMTP_FROM,
+  await sendBrevoEmail({
     to: params.to,
+    toName: params.fullName,
     subject: `Reset your ${env.APP_NAME} password`,
     text: `Hi ${params.fullName},\n\nWe received a request to reset your ${env.APP_NAME} password. Use the link below to choose a new password:\n${params.resetUrl}\n\nThis link expires in ${env.PASSWORD_RESET_TTL_MINUTES} minutes and can only be used once. If you did not request this, you can safely ignore this email.\n`,
     html: buildEmailHtml({
@@ -112,7 +151,6 @@ export async function sendPasswordResetEmail(params: {
       expiryNote: `This link expires in ${env.PASSWORD_RESET_TTL_MINUTES} minutes and can only be used once. If you didn't request this, ignore this email.`,
     }),
   });
-
 }
 
 export interface DigestEmailJobItem {
@@ -133,7 +171,6 @@ export async function sendJobDigestEmail(params: {
   viewAllUrl: string;
   unsubscribeUrl: string;
 }): Promise<void> {
-  const transporter = await getTransporter();
   const safeName = escapeHtml(env.APP_NAME);
   const count = params.jobs.length;
   const subject = `${count} new IT ${count === 1 ? "job matches" : "jobs match"} your ${env.APP_NAME} profile`;
@@ -189,12 +226,11 @@ export async function sendJobDigestEmail(params: {
     `Unsubscribe: ${params.unsubscribeUrl}`,
   ];
 
-  await transporter.sendMail({
-    from: env.SMTP_FROM,
+  await sendBrevoEmail({
     to: params.to,
+    toName: params.fullName,
     subject,
     text: textLines.join("\n"),
     html,
   });
-
 }

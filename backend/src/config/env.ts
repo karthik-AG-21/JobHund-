@@ -24,6 +24,17 @@ const envSchema = z.object({
   SMTP_USER: z.string().trim().optional().default(""),
   SMTP_PASS: z.string().optional().default(""),
   SMTP_FROM: z.string().trim().min(1).default("JobHund <no-reply@jobhund.app>"),
+  BREVO_API_KEY: z.string().trim().optional().default(""),
+  BREVO_SENDER_EMAIL: z
+    .string()
+    .trim()
+    .optional()
+    .default("")
+    .refine(
+      (email) => email.length === 0 || z.email().safeParse(email).success,
+      "BREVO_SENDER_EMAIL must be a valid email address",
+    ),
+  BREVO_SENDER_NAME: z.string().trim().default("").transform((name) => name || "JobHund"),
   EMAIL_VERIFICATION_TTL_MINUTES: z.coerce.number().int().positive().default(1440),
   PASSWORD_RESET_TTL_MINUTES: z.coerce.number().int().positive().default(30),
   AUTH_RATE_LIMIT_WINDOW_MS: z.coerce.number().int().min(1000).optional(),

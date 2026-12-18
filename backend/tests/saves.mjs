@@ -7,7 +7,6 @@ import { once } from "node:events";
 import { delimiter, resolve } from "node:path";
 import { setTimeout as pause } from "node:timers/promises";
 import * as push from "web-push";
-import mail from "nodemailer";
 import { PDFDocument } from "pdf-lib";
 import { chromium } from "playwright-core";
 
@@ -36,6 +35,9 @@ Object.assign(process.env, {
   VAPID_PUBLIC_KEY: keys.publicKey,
   VAPID_PRIVATE_KEY: keys.privateKey,
   FRONTEND_URL: origin,
+  BREVO_API_KEY: "test-brevo-key",
+  BREVO_SENDER_EMAIL: "no-reply@example.com",
+  BREVO_SENDER_NAME: "JobHund Test",
   SMTP_HOST: "test.invalid",
   SMTP_USER: "test",
   SMTP_PASS: "test",
@@ -43,13 +45,38 @@ Object.assign(process.env, {
 });
 const sent = [];
 let mailFails = false;
-mail.createTransport = () => ({
-  sendMail: async (m) => {
-    if (mailFails) throw new Error("smtp-password-must-not-be-exposed");
-    sent.push(m.text);
-    return { messageId: "test" };
-  },
-});
+let mailTimeout = false;
+let lastMail;
+let mailStatus = 201;
+const fetch = globalThis.fetch;
+globalThis.fetch = async (input, init) => {
+  const url =
+    typeof input === "string"
+      ? input
+      : input instanceof URL
+        ? input.href
+        : input.url;
+  if (url !== "https://api.brevo.com/v3/smtp/email") {
+    return fetch(input, init);
+  }
+  if (mailTimeout) throw new DOMException("private token", "TimeoutError");
+  if (mailFails) {
+    throw new Error("smtp-password-must-not-be-exposed");
+  }
+  assert.equal(init.method, "POST");
+  assert.equal(init.redirect, "error");
+  assert.ok(init.signal instanceof AbortSignal);
+  assert.equal(new Headers(init.headers).get("content-type"), "application/json");
+  assert.equal(new Headers(init.headers).get("api-key"), process.env.BREVO_API_KEY);
+  const payload = JSON.parse(init.body);
+  assert.equal(payload.sender.email, process.env.BREVO_SENDER_EMAIL);
+  assert.equal(payload.sender.name, process.env.BREVO_SENDER_NAME);
+  assert.equal(typeof payload.htmlContent, "string");
+  assert.equal(typeof payload.textContent, "string");
+  lastMail = payload;
+  sent.push(payload.textContent);
+  return new Response(null, { status: mailStatus });
+};
 const { createApp } = await import("../dist/app.js");
 const { hashToken, signAuthJwt } = await import("../dist/utils/tokens.js");
 const { signUnsubscribeToken } =
@@ -124,6 +151,47 @@ try {
     );
     await subtest("Resume retry in Edge", ["tests/resume.mjs"], "../frontend");
   }
+
+  await check("Brevo templates, links and sanitized errors", async () => {
+    const mailer = await import("../dist/services/mailer.js");
+    const recipient = { to: "recipient@example.com", fullName: "A & B" };
+    const verifyUrl = origin + "/verify-email?token=test&email=recipient";
+    const resetUrl = origin + "/reset-password?token=reset";
+    await mailer.sendVerificationEmail({ ...recipient, verifyUrl });
+    assert.deepEqual(lastMail.to, [{ email: recipient.to, name: recipient.fullName }]);
+    assert.ok(lastMail.textContent.includes(verifyUrl));
+    assert.ok(lastMail.htmlContent.includes(verifyUrl.replace("&", "&amp;")));
+    await mailer.sendPasswordResetEmail({ ...recipient, resetUrl });
+    assert.ok(lastMail.textContent.includes(resetUrl));
+    assert.ok(lastMail.htmlContent.includes(resetUrl));
+    const jobUrl = origin + "/jobs/example";
+    const viewAllUrl = origin + "/jobs";
+    const unsubscribeUrl = origin + "/unsubscribe?token=unsubscribe";
+    await mailer.sendJobDigestEmail({
+      ...recipient, frequencyLabel: "Daily", viewAllUrl, unsubscribeUrl,
+      jobs: [{ id: "example", title: "Developer", jobUrl }],
+    });
+    for (const url of [jobUrl, viewAllUrl, unsubscribeUrl]) {
+      assert.ok(lastMail.textContent.includes(url));
+      assert.ok(lastMail.htmlContent.includes(url));
+    }
+    const send = () => mailer.sendPasswordResetEmail({ ...recipient, resetUrl });
+    try {
+      mailTimeout = true;
+      await assert.rejects(send, { name: "BrevoTimeoutError", message: "Brevo email delivery failed: Timeout" });
+      mailTimeout = false;
+      mailFails = true;
+      await assert.rejects(send, { name: "BrevoNetworkError", message: "Brevo email delivery failed: Network" });
+      mailFails = false;
+      mailStatus = 401;
+      await assert.rejects(send, { name: "BrevoHTTP401Error", message: "Brevo email request failed with status 401" });
+    } finally {
+      mailTimeout = false;
+      mailFails = false;
+      mailStatus = 201;
+      sent.length = 0;
+    }
+  });
 
   const token = (u) =>
     "jobhund_token=" + signAuthJwt({ sub: u.id, tokenVersion: 0 });
@@ -229,6 +297,21 @@ try {
       null,
     );
     mailFails = false;
+    mailStatus = 503;
+    const failedResponse = await auth(
+      "register",
+      { ...signup, email: "mail-status-failure@example.com" },
+      500,
+    );
+    assert.equal(
+      failedResponse.message,
+      "Unable to send the verification email. Please try again later.",
+    );
+    assert.equal(
+      await User.exists({ email: "mail-status-failure@example.com" }),
+      null,
+    );
+    mailStatus = 201;
     await failure(User, "insertOne", () => auth("register", signup, 500));
     await auth("register", signup, 201);
     const u = await User.findOne({ email: signup.email });
