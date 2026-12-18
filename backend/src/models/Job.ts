@@ -322,6 +322,10 @@ jobSchema.index({ normalizedApplyUrl: 1 }, { unique: true });
 
 // Indexes for listing, description quality sorting, experience tiers, date, and link validation
 jobSchema.index({ isActive: 1, fresherFriendly: 1, hasRealDescription: -1, postedDate: -1 });
+jobSchema.index(
+  { isActive: 1, fresherFriendly: 1, hasRealDescription: -1, postedDate: -1, _id: -1 },
+  { name: "jobs_active_fresher_description_newest_id" }
+);
 jobSchema.index({ isActive: 1, fresherFriendly: 1, linkStatus: 1, postedDate: -1 });
 jobSchema.index({ isActive: 1, fresherFriendly: 1, experienceTier: 1, postedDate: -1 });
 jobSchema.index({ postedDate: -1 });

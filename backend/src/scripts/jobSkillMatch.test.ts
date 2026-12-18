@@ -216,7 +216,7 @@ test("ensureJobSkillExtraction works without OpenAI and falls back if OpenAI fai
   }
 });
 
-test("match cache hashes recompute when profile, resume, or job changes", () => {
+test("profile hash changes when skills or resume change", () => {
   const baseProfile = { skills: ["React"], primaryStack: "Frontend", resume: "React developer" };
   const baseHash = getProfileInputHash(baseProfile);
   assert.notEqual(
@@ -227,10 +227,73 @@ test("match cache hashes recompute when profile, resume, or job changes", () => 
     getProfileInputHash({ ...baseProfile, resume: "React and Node.js developer" }),
     baseHash,
   );
+});
 
+const updatedText = "Required: React, GraphQL and Node.js. Nice to have: TypeScript and Docker.";
+
+test("job hash changes when rawDescription changes alone or with description", () => {
   const jobHash = getJobSkillInputHash(job);
-  assert.notEqual(
-    getJobSkillInputHash({ ...job, description: `${job.description} GraphQL.` }),
-    jobHash,
+  const updated = { ...job, rawDescription: updatedText };
+  assert.notEqual(getJobSkillInputHash(updated), jobHash);
+  assert.equal(
+    getJobSkillInputHash({ ...updated, description: updatedText }),
+    getJobSkillInputHash(updated),
   );
+});
+
+test("job hash ignores changes to an unused fallback description", () => {
+  assert.equal(
+    getJobSkillInputHash({ ...job, description: updatedText }),
+    getJobSkillInputHash(job),
+  );
+});
+
+test("job hash tracks description when rawDescription is null or missing", () => {
+  const fallback = { title: job.title, description: job.description, hasRealDescription: true };
+  for (const original of [fallback, { ...fallback, rawDescription: null }]) {
+    assert.equal(getJobSkillInputHash(original), getJobSkillInputHash(job));
+    assert.notEqual(
+      getJobSkillInputHash({ ...original, description: updatedText }),
+      getJobSkillInputHash(original),
+    );
+  }
+});
+
+test("job hash ignores HTML formatting that preserves the extracted text", () => {
+  const formatted = "<p>Required: <b>React</b> and Node.js.</p><p>Nice to have: TypeScript and Docker.</p>";
+  assert.equal(
+    getJobSkillInputHash({ ...job, rawDescription: formatted }),
+    getJobSkillInputHash(job),
+  );
+});
+
+test("job hash changes when the title changes", () => {
+  assert.notEqual(
+    getJobSkillInputHash({ ...job, title: "Stripe Backend Engineer" }),
+    getJobSkillInputHash(job),
+  );
+});
+
+test("new requirements invalidate cached skills and update the match score", () => {
+  const cached = getJobSkillExtraction(job);
+  const updated = { ...job, rawDescription: updatedText };
+  const refreshed = getJobSkillExtraction({ ...updated, skillExtraction: cached });
+  assert.notEqual(refreshed.inputHash, cached.inputHash);
+  assert.deepEqual(refreshed, getJobSkillExtraction(updated));
+  assert.ok(refreshed.required.includes("GraphQL"));
+  const skills = ["React", "Node.js"];
+  assert.equal(calculateMatchScore(cached.required, cached.niceToHave, skills, []), 100);
+  assert.equal(calculateMatchScore(refreshed.required, refreshed.niceToHave, skills, []), 67);
+});
+
+test("hasRealDescription false invalidates cached description skills and keeps title skills", () => {
+  const full = { ...job, title: "Python Developer" };
+  const cached = getJobSkillExtraction(full);
+  const minimal = { ...full, hasRealDescription: false };
+  const result = getJobSkillExtraction({ ...minimal, skillExtraction: cached });
+  assert.notEqual(result.inputHash, cached.inputHash);
+  assert.equal(result.inputHash, getJobSkillInputHash({ ...minimal, rawDescription: updatedText }));
+  assert.deepEqual(result.required, ["Python"]);
+  assert.deepEqual(result.niceToHave, []);
+  assert.equal(result.limitedDetails, true);
 });

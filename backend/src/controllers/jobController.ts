@@ -145,12 +145,21 @@ export async function listJobs(req: Request, res: Response): Promise<void> {
 
   const previousJobsVisitAt = req.user?.lastJobsVisitAt ?? null;
 
-  // Load user's saved/applied job IDs so they remain visible even if broken/expired
-  const userApps = req.user?.id
-    ? await Application.find({ userId: req.user.id })
-        .select("jobId status")
-        .lean()
-    : [];
+  // Profile and sync metadata are independent of tracked-job visibility.
+  const [userApps, profile, lastSync] = await Promise.all([
+    req.user?.id
+      ? Application.find({ userId: req.user.id }).select("jobId status").lean()
+      : [],
+    req.user?.id
+      ? User.findById(req.user.id)
+          .select("skills primaryStack resumeFile +resume")
+          .lean()
+      : null,
+    SyncLog.findOne({ status: { $in: ["success", "partial"] } })
+      .sort({ finishedAt: -1 })
+      .select("finishedAt status totals")
+      .lean(),
+  ]);
 
   const trackedJobIds = userApps
     .filter((a) =>
@@ -268,7 +277,8 @@ export async function listJobs(req: Request, res: Response): Promise<void> {
 
   const skip = (page - 1) * limit;
 
-  const [facetAgg, lastSync] = await Promise.all([
+  // All three reads need the visibility filters, but none needs another's result.
+  const [facetAgg, pageDocs, total] = await Promise.all([
     Job.aggregate<{
       categories: Array<{ _id: ITCategory; count: number }>;
       sources: Array<{ _id: JobSource; count: number }>;
@@ -303,20 +313,8 @@ export async function listJobs(req: Request, res: Response): Promise<void> {
         },
       },
     ]),
-    SyncLog.findOne({ status: { $in: ["success", "partial"] } })
-      .sort({ finishedAt: -1 })
-      .select("finishedAt status totals")
-      .lean(),
-  ]);
-
-  const [pageDocs, total, profile] = await Promise.all([
     Job.find(filter).sort(sortOrder).skip(skip).limit(limit).lean(),
     Job.countDocuments(filter),
-    req.user?.id
-      ? User.findById(req.user.id)
-          .select("skills primaryStack resumeFile +resume")
-          .lean()
-      : Promise.resolve(null),
   ]);
   const matchableProfile = profile as unknown as MatchableProfile | null;
   const resumeSkills = skillsFoundInText(matchableProfile?.resume ?? "", 100);
