@@ -1,0 +1,41 @@
+.header {
+  position: sticky;
+  top: 0;
+  z-index: 30;
+  flex: none;
+  height: 56px;
+  background: white;
+  color: #0f172a;
+  border-bottom: 1px solid #e2e8f0;
+}
+
+:global(.dark) .header {
+  background: #0f172a;
+  color: #f1f5f9;
+  border-color: #1e293b;
+}
+
+.header :is(a, button):focus-visible {
+  outline: 2px solid #818cf8;
+  outline-offset: 2px;
+}
+
+html:has(.header) {
+  scroll-padding-top: 56px;
+}
+
+@media (min-width: 48rem) {
+  .header {
+    height: 64px;
+  }
+
+  html:has(.header) {
+    scroll-padding-top: 64px;
+  }
+}
+
+@media (width < 48rem) {
+  html:has(.header button[aria-expanded="true"] + nav) {
+    overflow: hidden;
+  }
+}

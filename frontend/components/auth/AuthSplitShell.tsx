@@ -1,22 +1,21 @@
 "use client";
 
-import React, { useState } from "react";
+import React from "react";
 import {
   Briefcase,
   ListChecks,
-  Moon,
-  Sun,
   TrendingUp,
   Wand2,
 } from "lucide-react";
-import { APP_NAME } from "@/lib/api";
-import { JobHundMark } from "./JobHundLogo";
+import { AppNavbar, useNavbarTheme } from "@/components/app/AppNavbar";
 
 export function AuthSplitShell({ children }: { children: React.ReactNode }) {
-  const [darkRight, setDarkRight] = useState(false);
+  const darkRight = useNavbarTheme();
 
   return (
-    <div className="min-h-screen w-full grid grid-cols-1 lg:grid-cols-2">
+    <>
+    <AppNavbar user={null} />
+    <div className="flex-1 w-full grid grid-cols-1 lg:grid-cols-2">
       {/* Left Brand & Value Proposition Panel */}
       <aside className="relative overflow-hidden bg-gradient-to-br from-[#4F46E5] via-[#5E3DF5] to-[#7C3AED] text-white px-6 py-8 sm:px-10 sm:py-10 lg:px-14 lg:py-10 flex flex-col justify-between">
         {/* Decorative soft ambient circles */}
@@ -29,21 +28,11 @@ export function AuthSplitShell({ children }: { children: React.ReactNode }) {
           className="pointer-events-none absolute -bottom-24 -left-16 h-64 w-64 rounded-full bg-white/[0.07]"
         />
 
-        {/* Top brand bar */}
-        <header className="relative z-10 flex items-center justify-between gap-4">
-          <div className="flex items-center gap-2.5">
-            <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-white text-[#4F46E5] shadow-sm">
-              <JobHundMark className="h-5 w-5" />
-            </div>
-            <span className="text-[18px] font-bold tracking-tight text-white">
-              {APP_NAME}
-            </span>
-          </div>
-
+        <div className="relative z-10 self-start">
           <span className="inline-flex items-center rounded-full border border-white/10 bg-[#221652]/45 px-3.5 py-1.5 text-[11px] font-medium text-white/90 backdrop-blur-sm">
             AI Career Portal
           </span>
-        </header>
+        </div>
 
         {/* Center hero + features + preview card */}
         <div className="relative z-10 my-8 lg:my-auto py-2 lg:py-8 max-w-[430px]">
@@ -151,27 +140,12 @@ export function AuthSplitShell({ children }: { children: React.ReactNode }) {
       </aside>
 
       {/* Right Authentication Form Panel */}
-      <main
+      <main id="main-content" tabIndex={-1}
         data-theme={darkRight ? "dark" : "light"}
         className={`flex flex-col justify-between px-6 py-6 sm:px-10 lg:px-12 transition-colors ${
           darkRight ? "bg-slate-950 text-slate-100" : "bg-white text-slate-900"
         }`}
       >
-        <div className="flex justify-end">
-          <button
-            type="button"
-            onClick={() => setDarkRight((prev) => !prev)}
-            aria-label={darkRight ? "Switch to light form theme" : "Switch to dark form theme"}
-            className={`flex h-8 w-8 items-center justify-center rounded-lg border transition-colors ${
-              darkRight
-                ? "border-slate-800 bg-slate-900 text-slate-300 hover:bg-slate-800"
-                : "border-slate-200 bg-white text-slate-500 hover:bg-slate-50"
-            }`}
-          >
-            {darkRight ? <Sun className="h-4 w-4" /> : <Moon className="h-4 w-4" />}
-          </button>
-        </div>
-
         <div className="mx-auto my-auto w-full max-w-[376px] py-6">
           <div className={darkRight ? "auth-dark-surface" : ""}>{children}</div>
         </div>
@@ -185,5 +159,6 @@ export function AuthSplitShell({ children }: { children: React.ReactNode }) {
         </footer>
       </main>
     </div>
+    </>
   );
 }

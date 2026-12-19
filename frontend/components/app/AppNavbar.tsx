@@ -1,13 +1,22 @@
 "use client";
 
+import styles from "./AppNavbar.module.css";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import React, { useEffect, useState, useSyncExternalStore } from "react";
+import React, {
+  useEffect,
+  useRef,
+  useState,
+  useSyncExternalStore,
+} from "react";
 import {
   Briefcase,
   KanbanSquare,
   Loader2,
   LogOut,
+  Menu,
+  Settings,
+  X,
   Moon,
   Sun,
   UserCircle2,
@@ -48,15 +57,78 @@ function getServerThemeSnapshot(): boolean {
   return false;
 }
 
-export function AppNavbar({ user }: { user: AuthUser }) {
+export function useNavbarTheme() {
+  return useSyncExternalStore(
+    subscribeTheme,
+    getThemeSnapshot,
+    getServerThemeSnapshot,
+  );
+}
+
+type Panel = "navigation" | "account" | "notifications";
+const control =
+  "grid size-9 shrink-0 place-items-center rounded-lg border border-slate-200 text-slate-700 transition-colors duration-150 hover:bg-slate-100 dark:border-slate-700 dark:text-slate-200 dark:hover:bg-slate-800";
+const popup =
+  "absolute top-full right-3 mt-1 max-h-[calc(100dvh-5rem)] w-64 max-w-[calc(100vw-1.5rem)] overflow-y-auto overscroll-contain rounded-xl border border-slate-200 bg-white p-2 text-sm text-slate-900 shadow-xl md:right-6 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100";
+const row =
+  "flex w-full items-center gap-2 rounded-lg px-3 py-2.5 transition-colors duration-150 hover:bg-slate-100 dark:hover:bg-slate-800";
+
+export function AppNavbar({ user }: { user: AuthUser | null }) {
   const pathname = usePathname();
   const router = useRouter();
   const [loggingOut, setLoggingOut] = useState(false);
-  const darkMode = useSyncExternalStore(
-    subscribeTheme,
-    getThemeSnapshot,
-    getServerThemeSnapshot
-  );
+  const darkMode = useNavbarTheme();
+  const [panel, setPanel] = useState<Panel | null>(null);
+  const header = useRef<HTMLElement>(null);
+  const initials =
+    user?.fullName
+      .trim()
+      .split(/\s+/)
+      .slice(0, 2)
+      .map((part) => part[0])
+      .join("")
+      .toUpperCase() || user?.email[0]?.toUpperCase();
+
+  function toggle(next: Panel) {
+    setPanel((current) => (current === next ? null : next));
+  }
+
+  useEffect(() => {
+    if (!panel) return;
+    const trigger = header.current?.querySelector<HTMLButtonElement>(
+      'button[aria-expanded="true"]',
+    );
+    function dismiss(event: Event) {
+      if (
+        !(event.target instanceof Node) ||
+        !trigger?.parentElement?.contains(event.target)
+      ) {
+        setPanel(null);
+      }
+    }
+    function escape(event: KeyboardEvent) {
+      if (event.key === "Escape") {
+        setPanel(null);
+        trigger?.focus();
+      }
+    }
+    document.addEventListener("keydown", escape);
+    document.addEventListener("pointerdown", dismiss);
+    document.addEventListener("focusin", dismiss);
+    return () => {
+      document.removeEventListener("keydown", escape);
+      document.removeEventListener("pointerdown", dismiss);
+      document.removeEventListener("focusin", dismiss);
+    };
+  }, [panel]);
+
+  useEffect(() => {
+    if (panel !== "navigation") return;
+    const desktop = matchMedia("(min-width: 48rem)");
+    const close = () => setPanel(null);
+    desktop.addEventListener("change", close);
+    return () => desktop.removeEventListener("change", close);
+  }, [panel]);
 
   useEffect(() => {
     document.documentElement.classList.toggle("dark", darkMode);
@@ -67,7 +139,7 @@ export function AppNavbar({ user }: { user: AuthUser }) {
     try {
       window.localStorage.setItem("jobhund_theme", next ? "dark" : "light");
     } catch {
-      alert("Theme could not be saved. Browser storage is unavailable.")
+      alert("Theme could not be saved. Browser storage is unavailable.");
     }
     window.dispatchEvent(new Event(THEME_EVENT));
   }
@@ -78,86 +150,166 @@ export function AppNavbar({ user }: { user: AuthUser }) {
       await authApi.logout();
       router.replace("/login");
       router.refresh();
-    } catch(error) {
+    } catch (error) {
       setLoggingOut(false);
-      alert(error instanceof Error?error.message:"Sign out failed. Try again.");
+      alert(
+        error instanceof Error ? error.message : "Sign out failed. Try again.",
+      );
     }
   }
 
+  function links() {
+    return NAV_ITEMS.map(({ href, icon: Icon, label }) => {
+      const active = pathname === href || pathname.startsWith(href + "/");
+      return (
+        <Link
+          key={href}
+          href={href}
+          prefetch={false}
+          aria-current={active ? "page" : undefined}
+          className={
+            active
+              ? "flex items-center gap-2 rounded-lg bg-indigo-50 px-3 py-2.5 font-semibold text-indigo-700 dark:bg-indigo-950 dark:text-indigo-200"
+              : row
+          }
+        >
+          <Icon size={16} />
+          {label}
+        </Link>
+      );
+    });
+  }
+
   return (
-    <header className="sticky top-0 z-30 border-b border-slate-200 bg-white/95 backdrop-blur-sm dark:border-slate-800 dark:bg-slate-900/95">
-      <div className="mx-auto flex h-16 max-w-6xl items-center justify-between gap-4 px-4 sm:px-6">
-        <div className="flex items-center gap-6">
-          <Link prefetch={false} href="/jobs" className="flex items-center gap-2.5">
-            <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-[#5246E5] text-white shadow-sm">
-              <JobHundMark className="h-4.5 w-4.5" />
-            </div>
-            <span className="text-[17px] font-bold tracking-tight text-slate-900 dark:text-slate-100">
-              {APP_NAME}
-            </span>
-          </Link>
-
-          <nav aria-label="Primary" className="flex items-center gap-1">
-            {NAV_ITEMS.map((item) => {
-              const Icon = item.icon;
-              const isActive =
-                pathname === item.href || pathname.startsWith(`${item.href}/`);
-              return (
-                <Link
-                  prefetch={false}
-                  key={item.href}
-                  href={item.href}
-                  className={`flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-[13px] font-medium transition-colors ${
-                    isActive
-                      ? "bg-indigo-50 text-[#4F46E5] dark:bg-indigo-950/60 dark:text-indigo-300"
-                      : "text-slate-600 hover:bg-slate-100 hover:text-slate-900 dark:text-slate-300 dark:hover:bg-slate-800 dark:hover:text-white"
-                  }`}
-                >
-                  <Icon className="h-4 w-4" />
-                  <span>{item.label}</span>
-                </Link>
-              );
-            })}
-          </nav>
-        </div>
-
-        <div className="flex items-center gap-2.5">
-          <div className="hidden sm:block text-right">
-            <p className="text-[12.5px] font-semibold text-slate-900 leading-tight dark:text-slate-100">
-              {user.fullName}
-            </p>
-            <p className="text-[11px] text-slate-500 leading-tight dark:text-slate-400">
-              {user.email}
-            </p>
-          </div>
-
-          <NotificationBell />
-
+    <header
+      ref={header}
+      className={styles.header}
+      onClick={(event) => {
+        if ((event.target as Element).closest("a")) setPanel(null);
+      }}
+    >
+      <a
+        href="#main-content"
+        className="sr-only focus:not-sr-only focus:absolute focus:left-2 focus:top-2 focus:z-10 focus:rounded-lg focus:bg-indigo-600 focus:p-2 focus:text-white"
+      >
+        Skip to content
+      </a>
+      <div className="relative mx-auto flex h-full max-w-6xl items-center gap-2 whitespace-nowrap px-3 text-sm font-medium sm:px-6 md:gap-4">
+        <Link
+          prefetch={false}
+          href={user ? "/jobs" : "/"}
+          aria-label={APP_NAME}
+          className="flex shrink-0 items-center gap-2 rounded-lg text-[17px] font-bold tracking-tight"
+        >
+          <span className="grid size-8 place-items-center rounded-lg bg-[#5246E5] text-white">
+            <JobHundMark />
+          </span>
+          <span className={user ? "" : "hidden min-[355px]:inline"}>
+            {APP_NAME}
+          </span>
+        </Link>
+        <nav aria-label="Primary" className="hidden items-center gap-1 md:flex">
+          {links()}
+        </nav>
+        <div className="ml-auto flex items-center gap-2">
+          {user && (
+            <NotificationBell
+              open={panel === "notifications"}
+              setOpen={(open) => setPanel(open ? "notifications" : null)}
+            />
+          )}
           <button
             type="button"
             onClick={toggleTheme}
-            aria-label={darkMode ? "Switch to light mode" : "Switch to dark mode"}
-            title={darkMode ? "Light mode" : "Dark mode"}
-            className="inline-flex h-9 w-9 items-center justify-center rounded-lg border border-slate-200 bg-white text-slate-700 transition-colors hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 dark:hover:bg-slate-700"
+            className={control}
+            aria-label={
+              darkMode ? "Switch to light mode" : "Switch to dark mode"
+            }
           >
-            {darkMode ? <Sun className="h-4 w-4" /> : <Moon className="h-4 w-4" />}
+            {darkMode ? <Sun size={17} /> : <Moon size={17} />}
           </button>
-
-          <button
-            type="button"
-            onClick={handleLogout}
-            disabled={loggingOut}
-            className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 text-[12.5px] font-medium text-slate-700 transition-colors hover:bg-slate-50 hover:text-slate-900 disabled:opacity-60 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 dark:hover:bg-slate-700"
-          >
-            {loggingOut ? (
-              <Loader2 className="h-3.5 w-3.5 animate-spin" />
-            ) : (
-              <LogOut className="h-3.5 w-3.5" />
+          {user ? (
+            <div>
+              <button
+                type="button"
+                aria-label={"Account menu for " + user.fullName}
+                aria-expanded={panel === "account"}
+                onClick={() => toggle("account")}
+                className="flex items-center gap-2 rounded-full text-xs font-semibold"
+              >
+                <span className="grid size-9 place-items-center rounded-full bg-indigo-100 text-indigo-800 dark:bg-indigo-900 dark:text-indigo-100">
+                  {initials}
+                </span>
+                <span className="hidden max-w-36 truncate lg:block">
+                  {user.fullName}
+                </span>
+              </button>
+              {panel === "account" && (
+                <div className={popup}>
+                  <div className="mb-1 border-b border-slate-200 px-3 py-2 dark:border-slate-700">
+                    <p className="truncate font-semibold">{user.fullName}</p>
+                    <p className="truncate text-xs text-slate-500 dark:text-slate-400">
+                      {user.email}
+                    </p>
+                  </div>
+                  <Link className={row} href="/profile">
+                    <UserCircle2 size={16} />
+                    Profile
+                  </Link>
+                  <Link className={row} href="/notifications/settings">
+                    <Settings size={16} />
+                    Notification settings
+                  </Link>
+                  <button
+                    type="button"
+                    className={row}
+                    onClick={handleLogout}
+                    disabled={loggingOut}
+                  >
+                    {loggingOut ? (
+                      <Loader2 size={16} className="animate-spin" />
+                    ) : (
+                      <LogOut size={16} />
+                    )}
+                    {loggingOut ? "Logging out..." : "Log out"}
+                  </button>
+                </div>
+              )}
+            </div>
+          ) : (
+            <>
+              <Link
+                href="/login"
+                aria-current={pathname === "/login" ? "page" : undefined}
+                className="rounded-lg px-1 py-2 text-xs hover:underline aria-[current=page]:underline md:px-3 md:text-sm"
+              >
+                Log in
+              </Link>
+              <Link
+                href="/signup"
+                aria-current={pathname === "/signup" ? "page" : undefined}
+                className="rounded-lg bg-indigo-600 px-2 py-2 text-xs font-semibold text-white hover:bg-indigo-700 aria-[current=page]:underline md:px-4 md:text-sm"
+              >
+                Sign up
+              </Link>
+            </>
+          )}
+          <div className="md:hidden">
+            <button
+              type="button"
+              className={control}
+              aria-label="Navigation menu"
+              aria-expanded={panel === "navigation"}
+              onClick={() => toggle("navigation")}
+            >
+              {panel === "navigation" ? <X size={20} /> : <Menu size={20} />}
+            </button>
+            {panel === "navigation" && (
+              <nav className={popup} aria-label="Primary">
+                {links()}
+              </nav>
             )}
-            <span className="hidden sm:inline">
-              {loggingOut ? "Logging out..." : "Log out"}
-            </span>
-          </button>
+          </div>
         </div>
       </div>
     </header>

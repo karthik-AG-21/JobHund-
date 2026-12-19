@@ -3,21 +3,19 @@ import { useWrite } from "@/components/app/SaveFeedback";
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import React, { useEffect, useEffectEvent, useRef, useState } from "react";
+import React, { useEffect, useEffectEvent, useState } from "react";
 import { Bell, CheckCheck, Loader2, Settings, Sparkles } from "lucide-react";
 import { ApiError, type InAppNotification, notificationsApi } from "@/lib/api";
 
 const POLL_INTERVAL_MS = 60_000;
 
-export function NotificationBell() {
+export function NotificationBell({ open, setOpen }: { open: boolean; setOpen: (open: boolean) => void }) {
   const router = useRouter();
-  const [open, setOpen] = useState(false);
   const write = useWrite();
   const [unreadCount, setUnreadCount] = useState(0);
   const [items, setItems] = useState<InAppNotification[]>([]);
   const [loadingList, setLoadingList] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const containerRef = useRef<HTMLDivElement | null>(null);
 
   const dropdownOpen = useEffectEvent(() => open);
   useEffect(() => {
@@ -89,20 +87,6 @@ export function NotificationBell() {
     };
   }, []);
 
-  useEffect(() => {
-    if (!open) return;
-    function handleOutside(e: MouseEvent) {
-      if (
-        containerRef.current &&
-        !containerRef.current.contains(e.target as Node)
-      ) {
-        setOpen(false);
-      }
-    }
-    document.addEventListener("mousedown", handleOutside);
-    return () => document.removeEventListener("mousedown", handleOutside);
-  }, [open]);
-
   async function loadDropdownItems() {
     setLoadingList(true);
     setError(null);
@@ -162,7 +146,7 @@ export function NotificationBell() {
     router.push(notif.link || "/jobs");
   }
   return (
-    <div className="relative" ref={containerRef}>
+    <div className="flex">
       <button
         type="button"
         onClick={handleToggle}
@@ -182,7 +166,7 @@ export function NotificationBell() {
         <div
           role="region"
           aria-label="Recent notifications"
-          className="absolute right-0 z-40 mt-2 w-80 sm:w-96 rounded-2xl border border-slate-200 bg-white shadow-xl dark:border-slate-700 dark:bg-slate-900"
+          className="absolute top-full right-3 mt-1 w-96 max-w-[calc(100vw-1.5rem)] max-h-[calc(100dvh-5rem)] overflow-y-auto overscroll-contain whitespace-normal wrap-anywhere sm:right-6 rounded-2xl border border-slate-200 bg-white shadow-xl dark:border-slate-700 dark:bg-slate-900"
         >
           <div className="flex items-center justify-between border-b border-slate-100 px-4 py-3 dark:border-slate-800">
             <span className="text-xs font-bold text-slate-900 dark:text-slate-100">
