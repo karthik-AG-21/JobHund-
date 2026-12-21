@@ -1,4 +1,5 @@
 "use client";
+
 import { JobCard, useJobsScroll } from "./JobCard";
 import { Spinner } from "@/components/app/SaveFeedback";
 import { loadProfile, Matches, type Data as ProfileData } from "@/components/profile/Matches";
@@ -41,6 +42,7 @@ import { AdminSyncPanel } from "@/components/jobs/AdminSyncPanel";
 import { NotificationControls } from "@/components/notifications/NotificationControls";
 import {
   ApiError,
+  APP_NAME,
   applicationsApi,
   type ApplicationStatus,
   type ListingApplication,
@@ -776,7 +778,7 @@ function JobsBrowserInner({ user }: { user: AuthUser }) {
         <Info className="mt-0.5 h-4 w-4 shrink-0 text-[#4F46E5] dark:text-indigo-400" />
         <span>
           Applying opens the original company posting in a new tab. When you
-          return to JobHunt, confirm whether you applied so your{" "}
+          return to {APP_NAME}, confirm whether you applied so your{" "}
           <Link
             prefetch={false}
             href="/tracker"

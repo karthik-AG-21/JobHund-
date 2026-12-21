@@ -347,7 +347,7 @@ function parseRetryAfter(value: string | null): number | undefined {
 
 const configuredName = process.env.NEXT_PUBLIC_APP_NAME?.trim();
 export const APP_NAME =
-  !configuredName || /^(JobHund|JonHunt)$/i.test(configuredName) ? "JobHunt" : configuredName;
+  !configuredName || /^jo[bn]hun[dt]$/i.test(configuredName) ? "jobHunt" : configuredName;
 
 export async function request<T>(path: string, init?: RequestInit): Promise<T> {
   const signal = requestSignal(path.split("?")[0], init?.signal);

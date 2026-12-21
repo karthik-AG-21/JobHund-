@@ -1,4 +1,5 @@
 "use client";
+
 import { useUnsaved } from "@/components/app/SaveFeedback";
 
 import Link from "next/link";
@@ -6,6 +7,7 @@ import React, { useEffect, useState } from "react";
 import { ArrowLeft, CheckCircle2, Loader2, Save } from "lucide-react";
 import { NotificationControls } from "@/components/notifications/NotificationControls";
 import {
+  APP_NAME,
   ApiError,
   type ExperienceTier,
   notificationsApi,
@@ -207,7 +209,7 @@ export default function NotificationSettingsPage() {
           Notification Settings
         </h1>
         <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">
-          Control how and when JobHunt notifies you about matching fresher IT
+          Control how and when {APP_NAME} notifies you about matching fresher IT
           roles.
         </p>
       </div>

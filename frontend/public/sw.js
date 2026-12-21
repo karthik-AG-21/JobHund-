@@ -8,7 +8,7 @@ self.addEventListener("activate", (event) => {
 
 self.addEventListener("push", (event) => {
   let payload = {
-    title: "JobHunt – New Jobs Available!",
+    title: "jobHunt – New Jobs Available!",
     body: "New job opportunities have been added. Explore the latest openings.",
     url: "/jobs",
     tag: "jobhund-daily-jobs",
