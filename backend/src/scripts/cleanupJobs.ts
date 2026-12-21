@@ -185,7 +185,7 @@ async function run(): Promise<void> {
   const dryRun = !applyMode;
 
   console.log(
-    `\n=== JobHund Full Cleanup (IT + Experience Tiers + Description Quality + URL Clean + Dedupe) [${
+    `\n=== JobHunt Full Cleanup (IT + Experience Tiers + Description Quality + URL Clean + Dedupe) [${
       dryRun ? "DRY RUN" : "APPLY MODE"
     }] ===`
   );

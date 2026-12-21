@@ -776,7 +776,7 @@ function JobsBrowserInner({ user }: { user: AuthUser }) {
         <Info className="mt-0.5 h-4 w-4 shrink-0 text-[#4F46E5] dark:text-indigo-400" />
         <span>
           Applying opens the original company posting in a new tab. When you
-          return to JobHund, confirm whether you applied so your{" "}
+          return to JobHunt, confirm whether you applied so your{" "}
           <Link
             prefetch={false}
             href="/tracker"

@@ -193,7 +193,7 @@ export async function unsubscribeEmailWithToken(
 
   if (!userId) {
     res.status(400).send(
-      `<html><body style="font-family:sans-serif;padding:40px;max-width:520px;margin:auto;"><h2>Invalid or expired unsubscribe link</h2><p>Please sign in to JobHund and manage your alert preferences from Notification Settings.</p></body></html>`
+      `<html><body style="font-family:sans-serif;padding:40px;max-width:520px;margin:auto;"><h2>Invalid or expired unsubscribe link</h2><p>Please sign in to JobHunt and manage your alert preferences from Notification Settings.</p></body></html>`
     );
     return;
   }
@@ -208,14 +208,14 @@ export async function unsubscribeEmailWithToken(
   if (acceptsJson) {
     res.status(200).json({
       success: true,
-      message: "You have been unsubscribed from JobHund email job alerts.",
+      message: "You have been unsubscribed from JobHunt email job alerts.",
     });
     return;
   }
 
   const appUrl = (env.PUBLIC_APP_URL || env.FRONTEND_URL).replace(/\/+$/, "");
   res.status(200).send(
-    `<!doctype html><html><head><title>Unsubscribed — JobHund</title></head><body style="font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;background:#f8fafc;padding:48px 16px;color:#0f172a;"><div style="max-width:480px;margin:0 auto;background:#fff;border:1px solid #e2e8f0;border-radius:16px;padding:32px;"><h1 style="margin:0 0 12px;font-size:20px;">Unsubscribed from JobHund email alerts</h1><p style="margin:0 0 20px;font-size:14px;line-height:1.6;color:#475569;">You will no longer receive email job digests. You can re-enable email notifications anytime in your notification settings.</p><a href="${appUrl}/notifications/settings" style="display:inline-block;background:#4f46e5;color:#fff;text-decoration:none;font-size:13px;font-weight:600;padding:10px 18px;border-radius:10px;">Manage Notification Settings</a></div></body></html>`
+    `<!doctype html><html><head><title>Unsubscribed — JobHunt</title></head><body style="font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;background:#f8fafc;padding:48px 16px;color:#0f172a;"><div style="max-width:480px;margin:0 auto;background:#fff;border:1px solid #e2e8f0;border-radius:16px;padding:32px;"><h1 style="margin:0 0 12px;font-size:20px;">Unsubscribed from JobHunt email alerts</h1><p style="margin:0 0 20px;font-size:14px;line-height:1.6;color:#475569;">You will no longer receive email job digests. You can re-enable email notifications anytime in your notification settings.</p><a href="${appUrl}/notifications/settings" style="display:inline-block;background:#4f46e5;color:#fff;text-decoration:none;font-size:13px;font-weight:600;padding:10px 18px;border-radius:10px;">Manage Notification Settings</a></div></body></html>`
   );
 }
 

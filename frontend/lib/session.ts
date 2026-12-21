@@ -47,7 +47,7 @@ export function unavailableResponse(retry: "" | "/jobs" = "") {
   return new Response(
     '<!doctype html><html lang="en"><meta charset="utf-8">' +
       '<meta name="viewport" content="width=device-width,initial-scale=1">' +
-      "<title>JobHund temporarily unavailable</title>" +
+      "<title>JobHunt temporarily unavailable</title>" +
       "<style>:root{color-scheme:light dark}main{max-width:28rem;margin:12vh auto;padding:1.5rem;font:1rem/1.5 system-ui}h1{font-size:1.25rem}</style>" +
       "<main><h1>We couldn&#39;t check your session</h1>" +
       "<p>The server may be starting up. Wait a moment and try again.</p>" +

@@ -1,6 +1,6 @@
 import React from "react";
 
-export function JobHundMark({ className = "w-5 h-5" }: { className?: string }) {
+export function JobHuntMark({ className = "w-5 h-5" }: { className?: string }) {
   return (
     <svg
       viewBox="0 0 24 24"

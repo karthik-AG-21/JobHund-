@@ -345,7 +345,7 @@ function parseRetryAfter(value: string | null): number | undefined {
   return Math.max(0, Math.ceil((timestamp - Date.now()) / 1000));
 }
 
-export const APP_NAME = process.env.NEXT_PUBLIC_APP_NAME || "JobHund";
+export const APP_NAME = process.env.NEXT_PUBLIC_APP_NAME || "JobHunt";
 
 export async function request<T>(path: string, init?: RequestInit): Promise<T> {
   const signal = requestSignal(path.split("?")[0], init?.signal);

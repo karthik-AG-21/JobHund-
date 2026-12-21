@@ -606,7 +606,7 @@ export async function simulateDevImport(req: Request, res: Response): Promise<vo
       return [
         {
           title: `Junior React & TypeScript Developer (0-1 Yrs) [${stamp}]`,
-          company: "JobHund Demo Labs",
+          company: "JobHunt Demo Labs",
           description:
             "Build responsive React and TypeScript interfaces for our fresher engineering platform. You will collaborate with product designers, write accessible components, consume REST APIs, and write automated tests across our Next.js web application.",
           location: "Remote",

@@ -13,7 +13,7 @@ const geistMono = Geist_Mono({
 });
 
 export const metadata: Metadata = {
-  title: "JobHund — AI Career Portal",
+  title: "JobHunt — AI Career Portal",
   description:
     "Turn every job description into a clear action plan with skill matching, resume guidance, and application tracking.",
 };

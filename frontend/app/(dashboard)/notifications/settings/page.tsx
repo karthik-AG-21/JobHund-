@@ -207,7 +207,7 @@ export default function NotificationSettingsPage() {
           Notification Settings
         </h1>
         <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">
-          Control how and when JobHund notifies you about matching fresher IT
+          Control how and when JobHunt notifies you about matching fresher IT
           roles.
         </p>
       </div>

@@ -37,7 +37,7 @@ Object.assign(process.env, {
   FRONTEND_URL: origin,
   BREVO_API_KEY: "test-brevo-key",
   BREVO_SENDER_EMAIL: "no-reply@example.com",
-  BREVO_SENDER_NAME: "JobHund Test",
+  BREVO_SENDER_NAME: "JobHunt Test",
   SMTP_HOST: "test.invalid",
   SMTP_USER: "test",
   SMTP_PASS: "test",
