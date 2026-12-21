@@ -90,7 +90,7 @@ function ResetPasswordForm() {
       <h2 className="text-[24px] font-bold tracking-tight text-slate-900">
         Set a new password
       </h2>
-      <p className="mt-1.5 mb-5 text-[12.5px] leading-relaxed text-slate-500">
+      <p className="mt-1.5 mb-5 text-[12.5px] leading-relaxed text-slate-500 dark:text-slate-400">
         Enter a new password of at least 8 characters for your {APP_NAME}{" "}
         account.
       </p>
@@ -187,7 +187,7 @@ function ResetPasswordForm() {
       <div className="mt-5 text-center">
         <Link
           href={`/login${nextQuery}`}
-          className="text-[12.5px] font-medium text-[#4F46E5] hover:text-[#4338CA]"
+          className="text-[12.5px] font-medium text-[#4F46E5] hover:text-[#4338CA] dark:text-indigo-300 dark:hover:text-indigo-200"
         >
           &larr; Back to Log In
         </Link>
@@ -198,7 +198,7 @@ function ResetPasswordForm() {
 
 export default function ResetPasswordPage() {
   return (
-    <Suspense fallback={<div className="h-80 animate-pulse rounded-xl bg-slate-100" />}>
+    <Suspense fallback={<div className="h-80 animate-pulse rounded-xl bg-slate-100 dark:bg-slate-800" />}>
       <ResetPasswordForm />
     </Suspense>
   );

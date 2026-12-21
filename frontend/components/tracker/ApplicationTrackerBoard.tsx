@@ -992,7 +992,7 @@ export function ApplicationTrackerBoard() {
               value={workMode}
               onChange={(e) => setWorkMode(e.target.value)}
               aria-label="Filter tracker by work mode"
-              className="h-10 w-full rounded-xl border border-slate-200 bg-white px-3 text-sm text-slate-700 focus:border-[#5246E5] focus:ring-2 focus:ring-indigo-100 focus:outline-none dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200"
+              className="h-10 w-full rounded-xl border border-slate-200 bg-white px-3 text-sm text-slate-700 focus:border-[#5246E5] focus:ring-2 focus:ring-indigo-100 dark:focus:ring-indigo-400/50 focus:outline-none dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200"
             >
               <option value="all">All Work Modes</option>
               <option value="remote">Remote</option>
@@ -1008,7 +1008,7 @@ export function ApplicationTrackerBoard() {
                 setSort(e.target.value as "newest" | "oldest" | "company_asc")
               }
               aria-label="Sort tracked applications"
-              className="h-10 w-full rounded-xl border border-slate-200 bg-white px-3 text-sm text-slate-700 focus:border-[#5246E5] focus:ring-2 focus:ring-indigo-100 focus:outline-none dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200"
+              className="h-10 w-full rounded-xl border border-slate-200 bg-white px-3 text-sm text-slate-700 focus:border-[#5246E5] focus:ring-2 focus:ring-indigo-100 dark:focus:ring-indigo-400/50 focus:outline-none dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200"
             >
               <option value="newest">Newest updated</option>
               <option value="oldest">Oldest updated</option>
@@ -1024,7 +1024,7 @@ export function ApplicationTrackerBoard() {
             onChange={(e) => setSearchInput(e.target.value)}
             placeholder="Search saved jobs by title, company or location"
             aria-label="Search tracked applications"
-            className="h-10 w-full rounded-xl border border-slate-200 bg-white pr-11 pl-10 text-sm text-slate-900 placeholder:text-slate-400 focus:border-[#5246E5] focus:ring-2 focus:ring-indigo-100 focus:outline-none dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100"
+            className="h-10 w-full rounded-xl border border-slate-200 bg-white pr-11 pl-10 text-sm text-slate-900 placeholder:text-slate-400 focus:border-[#5246E5] focus:ring-2 focus:ring-indigo-100 dark:focus:ring-indigo-400/50 focus:outline-none dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100"
           />
           {searchInput && (
             <button
@@ -1325,7 +1325,7 @@ export function ApplicationTrackerBoard() {
                   setNotesDraft(e.target.value);
                 }}
                 placeholder="Add dates, recruiter contacts, or follow-up reminders..."
-                className="mt-2 w-full rounded-xl border border-slate-200 bg-slate-50 p-3 text-sm text-slate-900 placeholder:text-slate-400 focus:border-[#5246E5] focus:bg-white focus:ring-2 focus:ring-indigo-100 focus:outline-none dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100"
+                className="mt-2 min-h-28 w-full resize-y rounded-xl border border-slate-200 bg-slate-50 p-3 text-sm text-slate-900 placeholder:text-slate-600 dark:placeholder:text-slate-400 focus:border-[#5246E5] focus:bg-white dark:focus:bg-slate-800 dark:focus:border-indigo-400 focus:ring-2 focus:ring-indigo-100 dark:focus:ring-indigo-400/50 focus:outline-none dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100"
               />
               <div className="mt-2 flex justify-end">
                 <button

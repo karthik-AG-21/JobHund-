@@ -800,7 +800,7 @@ function JobsBrowserInner({ user }: { user: AuthUser }) {
               onChange={(e) => setSearchInput(e.target.value)}
               placeholder="Search IT title, company, or stack..."
               aria-label="Search jobs"
-              className="h-10 w-full rounded-xl border border-slate-200 bg-white pr-3.5 pl-10 text-sm text-slate-900 placeholder:text-slate-400 focus:border-[#5246E5] focus:ring-2 focus:ring-indigo-100 focus:outline-none dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100 dark:placeholder:text-slate-500"
+              className="h-10 w-full rounded-xl border border-slate-200 bg-white pr-3.5 pl-10 text-sm text-slate-900 placeholder:text-slate-400 focus:border-[#5246E5] focus:ring-2 focus:ring-indigo-100 dark:focus:ring-indigo-400/50 focus:outline-none dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100 dark:placeholder:text-slate-400"
             />
           </div>
 
@@ -813,7 +813,7 @@ function JobsBrowserInner({ user }: { user: AuthUser }) {
                 setPage(1);
               }}
               aria-label="Filter by IT category"
-              className="h-10 w-full rounded-xl border border-slate-200 bg-white px-3 text-sm text-slate-700 focus:border-[#5246E5] focus:ring-2 focus:ring-indigo-100 focus:outline-none dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200"
+              className="h-10 w-full rounded-xl border border-slate-200 bg-white px-3 text-sm text-slate-700 focus:border-[#5246E5] focus:ring-2 focus:ring-indigo-100 dark:focus:ring-indigo-400/50 focus:outline-none dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200"
             >
               <option value="all">All IT Categories</option>
               {facets.categories.map((cat) => (
@@ -833,7 +833,7 @@ function JobsBrowserInner({ user }: { user: AuthUser }) {
                 setPage(1);
               }}
               aria-label="Filter by experience tier"
-              className="h-10 w-full rounded-xl border border-slate-200 bg-white px-3 text-sm text-slate-700 focus:border-[#5246E5] focus:ring-2 focus:ring-indigo-100 focus:outline-none dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200"
+              className="h-10 w-full rounded-xl border border-slate-200 bg-white px-3 text-sm text-slate-700 focus:border-[#5246E5] focus:ring-2 focus:ring-indigo-100 dark:focus:ring-indigo-400/50 focus:outline-none dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200"
             >
               <option value="all">All Experience Tiers</option>
               {facets.experienceOptions.map((opt) => (
@@ -853,7 +853,7 @@ function JobsBrowserInner({ user }: { user: AuthUser }) {
                 setPage(1);
               }}
               aria-label="Filter by posted date"
-              className="h-10 w-full rounded-xl border border-slate-200 bg-white px-3 text-sm text-slate-700 focus:border-[#5246E5] focus:ring-2 focus:ring-indigo-100 focus:outline-none dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200"
+              className="h-10 w-full rounded-xl border border-slate-200 bg-white px-3 text-sm text-slate-700 focus:border-[#5246E5] focus:ring-2 focus:ring-indigo-100 dark:focus:ring-indigo-400/50 focus:outline-none dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200"
             >
               <option value="any">Any time</option>
               <option value="24h">Last 24 hours</option>
@@ -876,7 +876,7 @@ function JobsBrowserInner({ user }: { user: AuthUser }) {
                 setPage(1);
               }}
               aria-label="Filter by application status"
-              className="h-10 w-full rounded-xl border border-slate-200 bg-white px-3 text-sm text-slate-700 focus:border-[#5246E5] focus:ring-2 focus:ring-indigo-100 focus:outline-none dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200"
+              className="h-10 w-full rounded-xl border border-slate-200 bg-white px-3 text-sm text-slate-700 focus:border-[#5246E5] focus:ring-2 focus:ring-indigo-100 dark:focus:ring-indigo-400/50 focus:outline-none dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200"
             >
               <option value="all">All Jobs</option>
               <option value="not_applied">Not applied</option>
@@ -893,7 +893,7 @@ function JobsBrowserInner({ user }: { user: AuthUser }) {
                 setPage(1);
               }}
               aria-label="Filter by work mode"
-              className="h-10 w-full rounded-xl border border-slate-200 bg-white px-3 text-sm text-slate-700 focus:border-[#5246E5] focus:ring-2 focus:ring-indigo-100 focus:outline-none dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200"
+              className="h-10 w-full rounded-xl border border-slate-200 bg-white px-3 text-sm text-slate-700 focus:border-[#5246E5] focus:ring-2 focus:ring-indigo-100 dark:focus:ring-indigo-400/50 focus:outline-none dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200"
             >
               <option value="all">All Modes</option>
               {facets.modes.map((m) => (
@@ -913,7 +913,7 @@ function JobsBrowserInner({ user }: { user: AuthUser }) {
                 setPage(1);
               }}
               aria-label="Filter by source"
-              className="h-10 w-full rounded-xl border border-slate-200 bg-white px-3 text-sm text-slate-700 focus:border-[#5246E5] focus:ring-2 focus:ring-indigo-100 focus:outline-none dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200"
+              className="h-10 w-full rounded-xl border border-slate-200 bg-white px-3 text-sm text-slate-700 focus:border-[#5246E5] focus:ring-2 focus:ring-indigo-100 dark:focus:ring-indigo-400/50 focus:outline-none dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200"
             >
               <option value="all">All Sources</option>
               {facets.sources.map((src) => (
@@ -933,7 +933,7 @@ function JobsBrowserInner({ user }: { user: AuthUser }) {
                 setPage(1);
               }}
               aria-label="Filter by location"
-              className="h-10 w-full rounded-xl border border-slate-200 bg-white px-3 text-sm text-slate-700 focus:border-[#5246E5] focus:ring-2 focus:ring-indigo-100 focus:outline-none dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200"
+              className="h-10 w-full rounded-xl border border-slate-200 bg-white px-3 text-sm text-slate-700 focus:border-[#5246E5] focus:ring-2 focus:ring-indigo-100 dark:focus:ring-indigo-400/50 focus:outline-none dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200"
             >
               <option value="all">All Locations</option>
               {facets.locations.map((loc) => (
@@ -953,7 +953,7 @@ function JobsBrowserInner({ user }: { user: AuthUser }) {
                 setPage(1);
               }}
               aria-label="Filter by job type"
-              className="h-10 w-full rounded-xl border border-slate-200 bg-white px-3 text-sm text-slate-700 focus:border-[#5246E5] focus:ring-2 focus:ring-indigo-100 focus:outline-none dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200"
+              className="h-10 w-full rounded-xl border border-slate-200 bg-white px-3 text-sm text-slate-700 focus:border-[#5246E5] focus:ring-2 focus:ring-indigo-100 dark:focus:ring-indigo-400/50 focus:outline-none dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200"
             >
               <option value="all">All Types</option>
               {facets.employmentTypes.map((type) => (
@@ -973,7 +973,7 @@ function JobsBrowserInner({ user }: { user: AuthUser }) {
                 setPage(1);
               }}
               aria-label="Sort jobs"
-              className="h-10 w-full rounded-xl border border-slate-200 bg-white px-3 text-sm text-slate-700 focus:border-[#5246E5] focus:ring-2 focus:ring-indigo-100 focus:outline-none dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200"
+              className="h-10 w-full rounded-xl border border-slate-200 bg-white px-3 text-sm text-slate-700 focus:border-[#5246E5] focus:ring-2 focus:ring-indigo-100 dark:focus:ring-indigo-400/50 focus:outline-none dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200"
             >
               <option value="newest">Newest first</option>
               <option value="oldest">Oldest first</option>

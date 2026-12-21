@@ -115,28 +115,28 @@ function VerifyEmailContent() {
     <div>
       {status === "verifying" ? (
         <div className="py-6 text-center">
-          <div className="mx-auto mb-4 flex h-12 w-12 items-center justify-center rounded-xl bg-indigo-50 text-[#4F46E5]">
+          <div className="mx-auto mb-4 flex h-12 w-12 items-center justify-center rounded-xl bg-indigo-50 text-[#4F46E5] dark:bg-indigo-950 dark:text-indigo-300 dark:border-indigo-800">
             <Loader2 className="h-6 w-6 animate-spin" />
           </div>
           <h2 className="text-[22px] font-bold tracking-tight text-slate-900">
             Verifying your email
           </h2>
-          <p className="mt-2 text-[13px] text-slate-500">{message}</p>
+          <p className="mt-2 text-[13px] text-slate-500 dark:text-slate-400">{message}</p>
         </div>
       ) : null}
 
       {status === "success" ? (
         <div className="py-6 text-center">
-          <div className="mx-auto mb-4 flex h-12 w-12 items-center justify-center rounded-xl bg-emerald-50 text-emerald-600">
+          <div className="mx-auto mb-4 flex h-12 w-12 items-center justify-center rounded-xl bg-emerald-50 text-emerald-600 dark:bg-emerald-950 dark:text-emerald-300">
             <CheckCircle2 className="h-6 w-6" />
           </div>
           <h2 className="text-[24px] font-bold tracking-tight text-slate-900">
             Email verified
           </h2>
-          <p className="mt-2 text-[13px] leading-relaxed text-slate-600">
+          <p className="mt-2 text-[13px] leading-relaxed text-slate-600 dark:text-slate-300">
             {message}
           </p>
-          <div className="mt-5 inline-flex items-center justify-center gap-2 rounded-full border border-indigo-100 bg-indigo-50/70 px-4 py-2 text-[12.5px] font-medium text-[#4F46E5]">
+          <div className="mt-5 inline-flex items-center justify-center gap-2 rounded-full border border-indigo-100 bg-indigo-50/70 px-4 py-2 text-[12.5px] font-medium text-[#4F46E5] dark:bg-indigo-950 dark:text-indigo-300 dark:border-indigo-800">
             <Loader2 className="h-3.5 w-3.5 animate-spin" />
             <span>Redirecting to Jobs dashboard...</span>
           </div>
@@ -148,7 +148,7 @@ function VerifyEmailContent() {
           <h2 className="text-[24px] font-bold tracking-tight text-slate-900">
             Verification failed
           </h2>
-          <p className="mt-1.5 mb-5 text-[12.5px] leading-relaxed text-slate-500">
+          <p className="mt-1.5 mb-5 text-[12.5px] leading-relaxed text-slate-500 dark:text-slate-400">
             Your link may have expired or already been used. Request a fresh
             verification email below.
           </p>
@@ -207,7 +207,7 @@ function VerifyEmailContent() {
           <div className="mt-5 text-center">
             <Link
               href="/login"
-              className="text-[12.5px] font-medium text-[#4F46E5] hover:text-[#4338CA]"
+              className="text-[12.5px] font-medium text-[#4F46E5] hover:text-[#4338CA] dark:text-indigo-300 dark:hover:text-indigo-200"
             >
               &larr; Back to Log In
             </Link>
@@ -220,7 +220,7 @@ function VerifyEmailContent() {
 
 export default function VerifyEmailPage() {
   return (
-    <Suspense fallback={<div className="h-64 animate-pulse rounded-xl bg-slate-100" />}>
+    <Suspense fallback={<div className="h-64 animate-pulse rounded-xl bg-slate-100 dark:bg-slate-800" />}>
       <VerifyEmailContent />
     </Suspense>
   );

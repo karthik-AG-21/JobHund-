@@ -173,13 +173,13 @@ function SignupForm() {
         {rawNext ? (
           <AuthContextBanner path={safeNext} purpose="signup" />
         ) : null}
-        <div className="mb-4 flex h-11 w-11 items-center justify-center rounded-xl bg-indigo-50 text-[#4F46E5]">
+        <div className="mb-4 flex h-11 w-11 items-center justify-center rounded-xl bg-indigo-50 text-[#4F46E5] dark:bg-indigo-950 dark:text-indigo-300 dark:border-indigo-800">
           <CheckCircle2 className="h-6 w-6" />
         </div>
         <h2 className="text-[24px] font-bold tracking-tight text-slate-900">
           Verify your email
         </h2>
-        <p className="mt-2 text-[13px] leading-relaxed text-slate-600">
+        <p className="mt-2 text-[13px] leading-relaxed text-slate-600 dark:text-slate-300">
           We sent a verification link to{" "}
           <span className="font-semibold text-slate-900">{registeredEmail}</span>.
           Open the link in your inbox to verify your account and enter{" "}
@@ -226,7 +226,7 @@ function SignupForm() {
           type="button"
           onClick={() => handleResend()}
           disabled={resending || authError.retrySeconds > 0}
-          className="mt-2 flex h-10 w-full items-center justify-center gap-2 rounded-lg border border-slate-200 bg-white px-4 text-[13.5px] font-semibold text-slate-700 transition-colors hover:bg-slate-50 disabled:opacity-60"
+          className="mt-2 flex h-10 w-full items-center justify-center gap-2 rounded-lg border border-slate-200 bg-white px-4 text-[13.5px] font-semibold text-slate-700 transition-colors hover:bg-slate-50 disabled:opacity-60 dark:bg-slate-900 dark:border-slate-700 dark:text-slate-200 dark:hover:bg-slate-800"
         >
           <RefreshCw className={`h-4 w-4 ${resending ? "animate-spin" : ""}`} />
           <span>
@@ -237,7 +237,7 @@ function SignupForm() {
         <div className="mt-5 text-center">
           <Link
             href={`/login${nextQuery}`}
-            className="text-[12.5px] font-medium text-[#4F46E5] hover:text-[#4338CA]"
+            className="text-[12.5px] font-medium text-[#4F46E5] hover:text-[#4338CA] dark:text-indigo-300 dark:hover:text-indigo-200"
           >
             &larr; Back to Log In
           </Link>
@@ -261,7 +261,7 @@ function SignupForm() {
       <h2 className="text-[24px] font-bold tracking-tight text-slate-900">
         Create your account
       </h2>
-      <p className="mt-1.5 mb-5 text-[12.5px] leading-relaxed text-slate-500">
+      <p className="mt-1.5 mb-5 text-[12.5px] leading-relaxed text-slate-500 dark:text-slate-400">
         Sign up with your email to access Jobs, Profile, and Tracker.
       </p>
 
@@ -382,11 +382,11 @@ function SignupForm() {
         </AuthSubmitButton>
       </form>
 
-      <p className="mt-5 text-center text-[12.5px] text-slate-500">
+      <p className="mt-5 text-center text-[12.5px] text-slate-500 dark:text-slate-400">
         Already have an account?{" "}
         <Link
           href={`/login${nextQuery}`}
-          className="font-semibold text-[#4F46E5] hover:text-[#4338CA]"
+          className="font-semibold text-[#4F46E5] hover:text-[#4338CA] dark:text-indigo-300 dark:hover:text-indigo-200"
         >
           Log in
         </Link>
@@ -397,7 +397,7 @@ function SignupForm() {
 
 export default function SignupPage() {
   return (
-    <Suspense fallback={<div className="h-96 animate-pulse rounded-xl bg-slate-100" />}>
+    <Suspense fallback={<div className="h-96 animate-pulse rounded-xl bg-slate-100 dark:bg-slate-800" />}>
       <SignupForm />
     </Suspense>
   );

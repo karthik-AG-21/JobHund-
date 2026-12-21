@@ -2,8 +2,15 @@
 @custom-variant dark (&:where(.dark, .dark *));
 
 :root {
+  color-scheme: light;
   --background: #ffffff;
   --foreground: #0f172a;
+}
+
+:root.dark {
+  color-scheme: dark;
+  --background: var(--color-slate-950);
+  --foreground: var(--color-slate-100);
 }
 
 @theme inline {
@@ -33,19 +40,5 @@ body {
 }
 
 .auth-dark-surface input::placeholder {
-  color: #64748b;
-}
-
-.auth-dark-surface nav[aria-label="Authentication view switcher"] {
-  background-color: #1e293b;
-}
-
-.auth-dark-surface nav[aria-label="Authentication view switcher"] a[class*="bg-white"] {
-  background-color: #0f172a;
-  color: #f8fafc;
-}
-
-.auth-dark-surface div[class*="bg-white"] {
-  background-color: #0f172a;
-  border-color: #334155;
+  color: var(--color-slate-400);
 }

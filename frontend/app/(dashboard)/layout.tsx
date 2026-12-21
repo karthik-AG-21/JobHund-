@@ -34,7 +34,7 @@ export default function DashboardLayout({
         <div className="min-h-screen bg-[#F8F9FC] dark:bg-slate-950">
           <div aria-label="Loading navigation" role="status" className="h-14 animate-pulse border-b border-slate-200 bg-white md:h-16 dark:border-slate-800 dark:bg-slate-900" />
           <div className="mx-auto max-w-6xl p-6">
-            <div className="h-64 animate-pulse rounded-2xl bg-white border border-slate-200" />
+            <div className="h-64 animate-pulse rounded-2xl bg-white border border-slate-200 dark:border-slate-800 dark:bg-slate-900" />
           </div>
         </div>
       }

@@ -47,7 +47,7 @@ export function AuthSegmentedTabs({
   return (
     <nav
       aria-label="Authentication view switcher"
-      className="mb-6 grid grid-cols-2 rounded-xl bg-[#F1F3F9] p-1"
+      className="mb-6 grid grid-cols-2 rounded-xl bg-[#F1F3F9] p-1 dark:bg-slate-800"
     >
       {tabs.map((tab) => (
         <Link
@@ -55,8 +55,8 @@ export function AuthSegmentedTabs({
           href={tab.href}
           className={`rounded-lg py-2 text-center text-[12.5px] transition-all ${
             tab.active
-              ? "bg-white font-semibold text-slate-900 shadow-sm"
-              : "font-medium text-slate-500 hover:text-slate-800"
+              ? "bg-white font-semibold text-slate-900 shadow-sm dark:bg-slate-900 dark:text-slate-100"
+              : "font-medium text-slate-500 hover:text-slate-800 dark:text-slate-300 dark:hover:text-white"
           }`}
         >
           {tab.label}
@@ -195,10 +195,10 @@ export function AuthInput({
       </div>
 
       <div
-        className={`flex h-10 items-center gap-2.5 rounded-lg border bg-white px-3 transition-all focus-within:ring-2 ${
+        className={`flex h-10 items-center gap-2.5 rounded-lg border bg-white px-3 dark:bg-slate-900 transition-all focus-within:ring-2 ${
           error
             ? "border-red-400 focus-within:border-red-500 focus-within:ring-red-500/15"
-            : "border-slate-200 focus-within:border-[#4F46E5] focus-within:ring-[#4F46E5]/15"
+            : "border-slate-200 dark:border-slate-700 dark:focus-within:border-indigo-400 dark:focus-within:ring-indigo-400/40 focus-within:border-[#4F46E5] focus-within:ring-[#4F46E5]/15"
         }`}
       >
         <span className="shrink-0 text-slate-400">{icon}</span>
@@ -215,7 +215,7 @@ export function AuthInput({
             type="button"
             onClick={() => setShowPassword((prev) => !prev)}
             aria-label={showPassword ? "Hide password" : "Show password"}
-            className="shrink-0 text-slate-400 hover:text-slate-600 focus:outline-none"
+            className="shrink-0 text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 focus:outline-none"
           >
             {showPassword ? (
               <EyeOff className="h-4 w-4" />

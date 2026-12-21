@@ -10,7 +10,7 @@ async function RootRedirect(): Promise<React.ReactNode> {
 
 export default function HomePage() {
   return (
-    <Suspense fallback={<div className="min-h-screen bg-white" />}>
+    <Suspense fallback={<div className="min-h-screen bg-background" />}>
       <RootRedirect />
     </Suspense>
   );
