@@ -40,7 +40,7 @@ export async function fetchProviderText(
   const response = await fetch(url, {
     method: "GET",
     headers: {
-      "User-Agent": "JobHunt-Aggregator/1.0 (+https://jobhund.app)",
+      "User-Agent": "JobHund-Aggregator/1.0 (+https://jobhund.app)",
       Accept: "application/json, text/javascript, application/javascript, */*",
     },
     signal: AbortSignal.timeout(timeoutMs),

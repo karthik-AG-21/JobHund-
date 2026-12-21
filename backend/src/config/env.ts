@@ -4,7 +4,7 @@ import { z } from "zod";
 const envSchema = z.object({
   PORT: z.coerce.number().int().positive().default(5000),
   NODE_ENV: z.enum(["development", "test", "production"]).default("development"),
-  APP_NAME: z.string().trim().min(1).default("JobHunt"),
+  APP_NAME: z.string().trim().min(1).default("JobHund"),
   MONGODB_URI: z.string().trim().min(1, "MONGODB_URI is required"),
   JWT_SECRET: z
     .string()
@@ -23,7 +23,7 @@ const envSchema = z.object({
     .transform((v) => v.toLowerCase() === "true"),
   SMTP_USER: z.string().trim().optional().default(""),
   SMTP_PASS: z.string().optional().default(""),
-  SMTP_FROM: z.string().trim().min(1).default("JobHunt <no-reply@jobhund.app>"),
+  SMTP_FROM: z.string().trim().min(1).default("JobHund <no-reply@jobhund.app>"),
   BREVO_API_KEY: z.string().trim().optional().default(""),
   BREVO_SENDER_EMAIL: z
     .string()
@@ -34,7 +34,7 @@ const envSchema = z.object({
       (email) => email.length === 0 || z.email().safeParse(email).success,
       "BREVO_SENDER_EMAIL must be a valid email address",
     ),
-  BREVO_SENDER_NAME: z.string().trim().default("").transform((name) => name || "JobHunt"),
+  BREVO_SENDER_NAME: z.string().trim().default("").transform((name) => name || "JobHund"),
   EMAIL_VERIFICATION_TTL_MINUTES: z.coerce.number().int().positive().default(1440),
   PASSWORD_RESET_TTL_MINUTES: z.coerce.number().int().positive().default(30),
   AUTH_RATE_LIMIT_WINDOW_MS: z.coerce.number().int().min(1000).optional(),

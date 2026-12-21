@@ -90,7 +90,7 @@ async function runTests() {
       return [
         {
           title: "Junior QA Automation Engineer (0-2 Yrs)",
-          company: "JobHunt QA",
+          company: "JobHund QA",
           description: "Temporary verification job for freshers",
           location: "Remote",
           workMode: "remote",

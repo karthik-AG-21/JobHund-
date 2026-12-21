@@ -21,7 +21,7 @@ import {
   Sun,
   UserCircle2,
 } from "lucide-react";
-import { JobHuntMark } from "@/components/auth/JobHuntLogo";
+import { JobHundMark } from "@/components/auth/JobHundLogo";
 import { NotificationBell } from "@/components/notifications/NotificationBell";
 import { APP_NAME, authApi, type AuthUser } from "@/lib/api";
 
@@ -202,7 +202,7 @@ export function AppNavbar({ user }: { user: AuthUser | null }) {
           className="flex shrink-0 items-center gap-2 rounded-lg text-[17px] font-bold tracking-tight"
         >
           <span className="grid size-8 place-items-center rounded-lg bg-[#5246E5] text-white">
-            <JobHuntMark />
+            <JobHundMark />
           </span>
           <span className={user ? "" : "hidden min-[355px]:inline"}>
             {APP_NAME}

@@ -28,7 +28,7 @@ async function printReport() {
       .lean(),
   ]);
 
-  console.log("\n=== JobHunt Link Health Report ===");
+  console.log("\n=== JobHund Link Health Report ===");
   console.log("Counts by linkStatus:");
   for (const row of byStatus) {
     console.log(`  - ${row._id || "unchecked"}: ${row.count}`);
