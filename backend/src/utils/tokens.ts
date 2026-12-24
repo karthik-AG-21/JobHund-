@@ -53,18 +53,14 @@ function parseDurationMs(duration: string): number {
 }
 
 export function getAuthCookieOptions(): CookieOptions {
-  const sameSite = isProduction && env.COOKIE_SAME_SITE === "none" ? "none" : env.COOKIE_SAME_SITE;
   return {
-    httpOnly: true,
-    secure: isProduction || sameSite === "none",
-    sameSite,
-    path: "/",
+    ...getClearCookieOptions(),
     maxAge: parseDurationMs(env.JWT_EXPIRES_IN),
   };
 }
 
 export function getClearCookieOptions(): CookieOptions {
-  const sameSite = isProduction && env.COOKIE_SAME_SITE === "none" ? "none" : env.COOKIE_SAME_SITE;
+  const sameSite = env.COOKIE_SAME_SITE;
   return {
     httpOnly: true,
     secure: isProduction || sameSite === "none",

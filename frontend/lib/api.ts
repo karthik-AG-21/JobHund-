@@ -466,12 +466,14 @@ export const authApi = {
   logout() {
     return request<{ success: boolean; message: string }>("/api/auth/logout", {
       method: "POST",
+      signal: AbortSignal.timeout(8_000),
     });
   },
 
   me() {
     return request<{ success: boolean; user: AuthUser }>("/api/auth/me", {
       method: "GET",
+      cache: "no-store",
     });
   },
 

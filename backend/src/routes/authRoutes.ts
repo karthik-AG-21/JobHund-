@@ -43,6 +43,8 @@ import { skillsFoundInText } from "../services/skillsCatalog.js";
 import { resumeRouter } from "./resumeRoutes.js";
 export const authRouter = Router();
 
+authRouter.post("/logout", noPayload, logout);
+authRouter.get("/me", requireAuth, me);
 authRouter.use(authGeneralLimiter);
 authRouter.use("/profile/resume", resumeRouter);
 
@@ -65,8 +67,6 @@ authRouter.post(
   resendVerification,
 );
 authRouter.post("/login", authLoginLimiter, validateBody(loginSchema), login);
-authRouter.post("/logout", noPayload, logout);
-authRouter.get("/me", requireAuth, me);
 authRouter.get("/profile", requireAuth, async (req, res) => {
   const u = await User.findById(req.user!.id)
     .select(

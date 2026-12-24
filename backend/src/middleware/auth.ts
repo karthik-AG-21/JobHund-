@@ -3,7 +3,7 @@ import type { NextFunction, Request, Response } from "express";
 import { env } from "../config/env.js";
 import { type SafeUser, toSafeUser, User } from "../models/User.js";
 import { AppError } from "../utils/AppError.js";
-import { getClearCookieOptions, verifyAuthJwt } from "../utils/tokens.js";
+import { verifyAuthJwt } from "../utils/tokens.js";
 
 declare module "express-serve-static-core" {
   interface Request {
@@ -13,7 +13,7 @@ declare module "express-serve-static-core" {
 
 export async function requireAuth(
   req: Request,
-  res: Response,
+  _res: Response,
   next: NextFunction,
 ): Promise<void> {
   const token = req.cookies?.[env.COOKIE_NAME] as string | undefined;
@@ -28,7 +28,6 @@ export async function requireAuth(
   try {
     payload = verifyAuthJwt(token);
   } catch {
-    res.clearCookie(env.COOKIE_NAME, getClearCookieOptions());
     return next(
       new AppError("Session expired. Please sign in again.", 401, {
         code: "SESSION_INVALID",
@@ -43,7 +42,6 @@ export async function requireAuth(
       !user.isVerified ||
       user.tokenVersion !== payload.tokenVersion
     ) {
-      res.clearCookie(env.COOKIE_NAME, getClearCookieOptions());
       return next(
         new AppError("Session expired or invalid. Please log in again.", 401, {
           code: "SESSION_INVALID",

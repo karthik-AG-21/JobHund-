@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useRouter, useSearchParams } from "next/navigation";
+import { useSearchParams } from "next/navigation";
 import React, { Suspense, useState } from "react";
 import { Lock, Mail } from "lucide-react";
 import {
@@ -12,7 +12,7 @@ import {
   AuthSubmitButton,
   useAuthFormError,
 } from "@/components/auth/AuthFormParts";
-import { APP_NAME, authApi } from "@/lib/api";
+import { ApiError, APP_NAME, authApi } from "@/lib/api";
 import {
   getSafeNextPath,
   validateEmail,
@@ -20,7 +20,6 @@ import {
 } from "@/lib/validation";
 
 function LoginForm() {
-  const router = useRouter();
   const searchParams = useSearchParams();
   const rawNext = searchParams.get("next");
   const resetSuccess = searchParams.get("reset") === "success";
@@ -55,9 +54,15 @@ function LoginForm() {
     setLoading(true);
 
     try {
-      await authApi.login({ email: email.trim(), password });
-      router.replace(safeNext);
-      router.refresh();
+      const login = await authApi.login({ email: email.trim(), password });
+      const session = await authApi.me().catch((error) => {
+        if (error instanceof ApiError && error.status === 401) return null;
+        throw error;
+      });
+      if (!session?.user?.isVerified || session.user.id !== login.user.id) {
+        throw new ApiError("Session confirmation failed", 401, "SESSION_UNCONFIRMED");
+      }
+      window.location.replace(safeNext);
     } catch (err) {
       const mapped = authError.report(err);
       setFieldErrors({

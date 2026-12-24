@@ -2,7 +2,7 @@
 
 import styles from "./AppNavbar.module.css";
 import Link from "next/link";
-import { usePathname, useRouter } from "next/navigation";
+import { usePathname } from "next/navigation";
 import React, {
   useEffect,
   useRef,
@@ -75,7 +75,7 @@ const row =
 
 export function AppNavbar({ user }: { user: AuthUser | null }) {
   const pathname = usePathname();
-  const router = useRouter();
+  const logoutStarted = useRef(false);
   const [loggingOut, setLoggingOut] = useState(false);
   const darkMode = useNavbarTheme();
   const [panel, setPanel] = useState<Panel | null>(null);
@@ -145,16 +145,23 @@ export function AppNavbar({ user }: { user: AuthUser | null }) {
   }
 
   async function handleLogout() {
+    if (logoutStarted.current) return;
+    logoutStarted.current = true;
     setLoggingOut(true);
     try {
       await authApi.logout();
-      router.replace("/login");
-      router.refresh();
-    } catch (error) {
+    } catch {
+      // Only the same-origin server can expire the HttpOnly cookie if Render is down.
+      await fetch("/api/clear-session", {
+        method: "POST",
+        headers: { "X-Clear-Session": "1" },
+        signal: AbortSignal.timeout(1_500),
+      }).catch(() => undefined);
+    } finally {
+      setPanel(null);
       setLoggingOut(false);
-      alert(
-        error instanceof Error ? error.message : "Sign out failed. Try again.",
-      );
+      // Discard the dashboard's server-provided user and cached route tree.
+      window.location.replace("/login");
     }
   }
 

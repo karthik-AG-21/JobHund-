@@ -67,6 +67,13 @@ export function mapAuthError(
       ? Math.ceil(value.retryAfterSeconds)
       : undefined;
 
+  if (code === "SESSION_UNCONFIRMED") {
+    return {
+      message: "We couldn't confirm your session. Allow cookies for this site and try again.",
+      fieldErrors: {},
+    };
+  }
+
   if (
     context === "login" &&
     (code === "INVALID_CREDENTIALS" || status === 401)
